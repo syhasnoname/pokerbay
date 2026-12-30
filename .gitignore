@@ -1,0 +1,10 @@
+# Noodle runtime state
+.noodle/
+
+# Noodle worktrees
+.worktrees
+
+# Local vault settings
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.DS_Store
