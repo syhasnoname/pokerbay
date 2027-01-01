@@ -33,6 +33,11 @@
 -		}
 -		l.logger.Info("mise changed, injecting schedule order")
 -	}
+@@ -252,0 +246,4 @@
++	if os.Getenv("POKERBAY_BRIEF_ONLY") == "1" {
++		l.setState(StateIdle)
++		return OrdersFile{}, false, nil
++	}
 --- a/loop/reconcile.go
 +++ b/loop/reconcile.go
 @@ -44,7 +43,0 @@

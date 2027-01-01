@@ -1,0 +1,14 @@
+#!/bin/sh
+# Use the same scheduling brief for an interactive executor or a supervised queue.
+set -eu
+cd "$(dirname "$0")/.."
+[ -x bin/noodle ] && [ bin/noodle -nt tools/noodle.patch ] || tools/build-noodle
+export NOODLE_NO_BROWSER=1 NOODLE_TODOS_FILE="$PWD/todos.md" POKERBAY_MILESTONE=M2
+if [ "${1:-}" = "--brief" ]; then
+    POKERBAY_BRIEF_ONLY=1 bin/noodle start --once
+    python3 -c 'import json
+for task in json.load(open(".noodle/mise.json"))["backlog"]:
+    print(task["id"],task["title"])'
+    exit
+fi
+exec bin/noodle start "$@"

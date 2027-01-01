@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"time"
 
+	"pokerbay/internal/config"
 	"pokerbay/internal/engine"
 )
 
@@ -26,14 +27,15 @@ type member struct {
 }
 
 type state struct {
+	Rules           config.Values
 	Invite, Phase   string
 	Version, Number int
-	Seats           [Size]member
+	Seats           [engine.Seats]member
 	Hand            engine.Hand
-	Hole            [Size][2]engine.Card
+	Hole            [engine.Seats][2]engine.Card
 	Board           [5]engine.Card
 	Payout          engine.Payout
-	Ranks           [Size]engine.HandCategory
+	Ranks           [engine.Seats]engine.HandCategory
 	Due             int64
 	ShowAll         bool
 }
@@ -80,12 +82,12 @@ func (s *state) deal(now time.Time) error {
 	}
 	dealer := s.Hand.Dealer
 	for {
-		dealer = (dealer + 1) % Size
+		dealer = (dealer + 1) % s.Rules.Seats
 		if stacks[dealer] > 0 {
 			break
 		}
 	}
-	h, err := engine.Deal(stacks, dealer)
+	h, err := engine.DealWithBlinds(stacks, dealer, s.Rules.Small, s.Rules.Big)
 	if err != nil {
 		return err
 	}
@@ -102,12 +104,12 @@ func (s *state) deal(now time.Time) error {
 	s.Phase = Playing
 	s.ShowAll = false
 	s.Payout = engine.Payout{}
-	s.Ranks = [Size]engine.HandCategory{}
-	s.Hole = [Size][2]engine.Card{}
+	s.Ranks = [engine.Seats]engine.HandCategory{}
+	s.Hole = [engine.Seats][2]engine.Card{}
 	k := 0
 	for round := 0; round < 2; round++ {
-		for j := 1; j <= Size; j++ {
-			i := (dealer + j) % Size
+		for j := 1; j <= s.Rules.Seats; j++ {
+			i := (dealer + j) % s.Rules.Seats
 			if h.Players[i].In {
 				s.Hole[i][round] = deck[k]
 				k++
@@ -142,7 +144,7 @@ func (s *state) progress(now time.Time) error {
 		h.NextStreet()
 	}
 	if h.Actor >= 0 {
-		s.Due = now.Add(30 * time.Second).UnixMilli()
+		s.Due = now.Add(time.Duration(s.Rules.Seconds) * time.Second).UnixMilli()
 		return nil
 	}
 	return s.settle(now)
@@ -208,7 +210,7 @@ func (s *state) balanced() bool {
 	sum := 0
 	for i, m := range s.Seats {
 		if m.Name != "" {
-			sum -= buyIn
+			sum -= s.Rules.Initial
 		}
 		sum += m.Stack
 		if s.Phase == Playing {

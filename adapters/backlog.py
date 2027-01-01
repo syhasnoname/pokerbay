@@ -10,7 +10,8 @@ import tempfile
 TASK = re.compile(r'^(\d+)\. \[([ xX])\] (.*)$')
 NEXT = re.compile(r'<!-- next-id: *(\d+) -->')
 META = re.compile(r'#[\w-]+|~(?:small|medium|large)|\[\[plans/[^\]]+\]\]')
-REQUIRES = {3: [2], 4: [2], 5: [3, 4], 6: [5], 7: [1, 6], 8: [7], 9: range(1, 9)}
+REQUIRES = {3: [2], 4: [2], 5: [3, 4], 6: [5], 7: [1, 6], 8: [7], 9: range(1, 9),
+            10: range(1, 10), 11: [10], 12: [11], 13: [12], 14: [13], 15: [14]}
 
 
 def tasks(lines):

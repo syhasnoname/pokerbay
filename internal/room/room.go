@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"pokerbay/internal/config"
 	"pokerbay/internal/engine"
 	"pokerbay/internal/store"
 )
@@ -32,6 +33,9 @@ var ErrSession = errors.New("会话无效，请重新加入")
 var ErrInvite = errors.New("邀请无效，请联系房主")
 
 func Open(path string) (*Room, error) {
+	return OpenWith(path, config.Defaults())
+}
+func OpenWith(path string, rules config.Values) (*Room, error) {
 	db, err := store.Open(path)
 	if err != nil {
 		return nil, err
@@ -43,11 +47,15 @@ func Open(path string) (*Room, error) {
 		return nil, err
 	}
 	if !ok {
-		s := state{Invite: rand.Text(), Phase: Lobby, Hand: engine.Hand{Dealer: -1, Actor: -1}}
+		s := state{Rules: rules, Invite: rand.Text(), Phase: Lobby, Hand: engine.Hand{Dealer: -1, Actor: -1}}
 		if err = r.commit(s, "open", nil); err != nil {
 			db.Close()
 			return nil, err
 		}
+	}
+	if r.s.Rules.Seats == 0 {
+		r.s.Rules = config.Defaults()
+		r.s.Hand.Blind = 10
 	}
 	r.invite = r.s.Invite
 	go r.run()
@@ -153,7 +161,7 @@ func (r *Room) Join(j Join) (seat int, err error) {
 				seat = i
 				return
 			}
-			if m.Key == "" && seat < 0 && (j.Seat == 0 || j.Seat == i+1) {
+			if i < s.Rules.Seats && m.Key == "" && seat < 0 && (j.Seat == 0 || j.Seat == i+1) {
 				seat = i
 			}
 		}
@@ -175,7 +183,7 @@ func (r *Room) Join(j Join) (seat int, err error) {
 			err = errors.New("没有可用座位，请重新选择")
 			return
 		}
-		s.Seats[seat] = member{Name: j.Name, Key: key(j.Token), Avatar: j.Avatar, Stack: buyIn, Ready: s.Number > 0, ReadyVersion: s.Version + 1}
+		s.Seats[seat] = member{Name: j.Name, Key: key(j.Token), Avatar: j.Avatar, Stack: s.Rules.Initial, Ready: s.Number > 0, ReadyVersion: s.Version + 1}
 		s.wait(time.Now())
 		err = r.commit(s, struct {
 			Join int
@@ -211,7 +219,7 @@ func (r *Room) Apply(seat int, c Command) Ack {
 }
 
 func (r *Room) apply(seat int, c Command) (int, error) {
-	if seat < 0 || seat >= Size || r.s.Seats[seat].Key == "" || len(c.ID) < 1 || len(c.ID) > 80 {
+	if seat < 0 || seat >= r.s.Rules.Seats || r.s.Seats[seat].Key == "" || len(c.ID) < 1 || len(c.ID) > 80 {
 		return 0, ErrSession
 	}
 	data, _ := json.Marshal(c)

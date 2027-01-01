@@ -15,6 +15,7 @@ func (p Player) canAct() bool { return p.Live() && p.Stack > 0 }
 
 type Hand struct {
 	Players                    [Seats]Player
+	Blind                      int
 	Dealer, Small, Big, Actor  int
 	Street, Current, Increment int // street 0..3; current and raises are street totals
 }
@@ -24,7 +25,13 @@ type Options struct {
 }
 
 func Deal(stacks [Seats]int, dealer int) (Hand, error) {
-	h := Hand{Dealer: dealer, Current: BigBlind, Increment: BigBlind}
+	return DealWithBlinds(stacks, dealer, 5, BigBlind)
+}
+func DealWithBlinds(stacks [Seats]int, dealer, small, big int) (Hand, error) {
+	if small < 1 || small >= big {
+		return Hand{}, ErrAction
+	}
+	h := Hand{Dealer: dealer, Current: big, Increment: big, Blind: big}
 	for i, s := range stacks {
 		if s < 0 || s > 1_000_000_000 {
 			return Hand{}, errors.New("invalid chips")
@@ -39,8 +46,8 @@ func Deal(stacks [Seats]int, dealer int) (Hand, error) {
 		h.Small = h.next(dealer, Player.Live)
 	}
 	h.Big = h.next(h.Small, Player.Live)
-	h.Players[h.Small].pay(BigBlind / 2)
-	h.Players[h.Big].pay(BigBlind)
+	h.Players[h.Small].pay(small)
+	h.Players[h.Big].pay(big)
 	h.choose(h.Big)
 	return h, nil
 }
@@ -162,7 +169,7 @@ func (h *Hand) NextStreet() bool {
 	}
 	h.Street++
 	h.Current = 0
-	h.Increment = BigBlind
+	h.Increment = h.Blind
 	for i := range h.Players {
 		h.Players[i].Bet = 0
 		h.Players[i].Acted = false

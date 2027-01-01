@@ -17,7 +17,7 @@ type View struct {
 	Version, Hand, Dealer, Small, Big, Actor, Mine, Street, Pot int
 	Phase                                                       string
 	Now, Due                                                    int64
-	Seats                                                       [Size]SeatView
+	Seats                                                       []SeatView
 	Board                                                       []string
 	Legal                                                       *engine.Options
 }
@@ -31,7 +31,7 @@ func (r *Room) View(seat int) (v View, changed <-chan struct{}) {
 		changed = r.changed
 		s := &r.s
 		h := &s.Hand
-		v = View{Version: s.Version, Phase: s.Phase, Hand: s.Number, Dealer: -1, Actor: -1, Small: -1, Big: -1, Mine: seat, Now: time.Now().UnixMilli(), Due: s.Due}
+		v = View{Seats: make([]SeatView, s.Rules.Seats), Version: s.Version, Phase: s.Phase, Hand: s.Number, Dealer: -1, Actor: -1, Small: -1, Big: -1, Mine: seat, Now: time.Now().UnixMilli(), Due: s.Due}
 		table := s.Phase == Playing || s.Phase == Result
 		if table {
 			v.Dealer = h.Dealer
@@ -49,7 +49,7 @@ func (r *Room) View(seat int) (v View, changed <-chan struct{}) {
 				}
 			}
 		}
-		for i, m := range s.Seats {
+		for i, m := range s.Seats[:s.Rules.Seats] {
 			p := h.Players[i]
 			player := SeatView{Name: m.Name, Avatar: m.Avatar, Stack: m.Stack, Ready: m.Ready}
 			if table && p.In {

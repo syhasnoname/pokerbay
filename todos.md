@@ -18,7 +18,7 @@
 
 ## M2 房间管理与可靠恢复
 
-10. [ ] 完成 TOML 和命令行覆盖、数据目录独占、临时与持久化生命周期 #package ~medium [[plans/03-architecture/overview]]
+10. [x] 完成 TOML 和命令行覆盖、数据目录独占、临时与持久化生命周期 #package ~medium [[plans/03-architecture/overview]]
 11. [ ] 完成管理入口、房主权限、访问策略、邀请失效与审批界面 #access ~large [[plans/03-architecture/overview]]
 12. [ ] 实现候补、补充、暂离、预操作、超时及时间银行 #room ~large [[plans/03-architecture/overview]]
 13. [ ] 实现进程托管、原库重启缓冲、最后一手标记和五类存储故障提示 #store ~large [[plans/03-architecture/overview]]

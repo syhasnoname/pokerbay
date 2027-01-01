@@ -25,7 +25,7 @@ func Register(mux *http.ServeMux, r *room.Room) {
 		}
 		if j.Token == "" {
 			v, _ := r.View(-1)
-			var occupied [room.Size]bool
+			occupied := make([]bool, len(v.Seats))
 			for i, p := range v.Seats {
 				occupied[i] = p.Name != ""
 			}
