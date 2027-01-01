@@ -15,7 +15,9 @@ trap 'rm -rf "$tmp"' EXIT
 cp -R "$src/." "$tmp/"
 chmod -R u+w "$tmp"
 patch -d "$tmp" -p1 < tools/noodle.patch
+cp tools/testdata/pokerbay_test.go "$tmp/loop/"
 cd "$tmp"
 mkdir -p ui/dist/client
 touch ui/dist/client/.placeholder
+go test ./loop -run "^TestPokerbay" -count=1
 go build -buildvcs=false -trimpath -o "$out" .

@@ -1,17 +1,8 @@
 --- a/loop/loop.go
 +++ b/loop/loop.go
-@@ -11,7 +11,6 @@
- 	"sync"
- 	"time"
- 
+@@ -14 +13,0 @@
 -	"github.com/fsnotify/fsnotify"
- 	"github.com/poteto/noodle/config"
- 	"github.com/poteto/noodle/event"
- 	"github.com/poteto/noodle/internal/ingest"
-@@ -345,15 +344,6 @@
- 		defer skillWatcher.Close()
- 	}
- 
+@@ -348,9 +346,0 @@
 -	watcher, err := fsnotify.NewWatcher()
 -	if err != nil {
 -		return fmt.Errorf("create fsnotify watcher: %w", err)
@@ -21,13 +12,7 @@
 -		return fmt.Errorf("watch runtime directory: %w", err)
 -	}
 -
- 	ticker := time.NewTicker(l.pollInterval())
- 	defer ticker.Stop()
- 
-@@ -379,16 +369,6 @@
- 				}
- 				return nil
- 			}
+@@ -382,10 +371,0 @@
 -		case ev := <-watcher.Events:
 -			if strings.HasSuffix(ev.Name, "orders.json") || strings.HasSuffix(ev.Name, "orders-next.json") || strings.HasSuffix(ev.Name, "control.ndjson") {
 -				if err := l.Cycle(ctx); err != nil {
@@ -38,15 +23,9 @@
 -			if err != nil {
 -				return fmt.Errorf("watch runtime directory: %w", err)
 -			}
- 		}
- 	}
- }
 --- a/loop/loop_cycle_pipeline.go
 +++ b/loop/loop_cycle_pipeline.go
-@@ -184,13 +184,6 @@
- 			return idle, err
- 		}
- 	}
+@@ -187,7 +186,0 @@
 -	if miseChanged && !l.hasActiveScheduleCook() && !hasScheduleOrder(*orders) {
 -		orders.Orders = append(orders.Orders, scheduleOrder(l.config, ""))
 -		if err := l.writeOrdersState(*orders); err != nil {
@@ -54,15 +33,9 @@
 -		}
 -		l.logger.Info("mise changed, injecting schedule order")
 -	}
- 	return false, nil
- }
- 
 --- a/loop/reconcile.go
 +++ b/loop/reconcile.go
-@@ -41,13 +41,7 @@
- 		return err
- 	}
- 
+@@ -44,7 +43,0 @@
 -	if err := l.ensureScheduleOrderPresent(); err != nil {
 -		return l.classifySystemHard(
 -			"reconcile.ensure_schedule",
@@ -70,22 +43,12 @@
 -			err,
 -		)
 -	}
-+
- 	if err := l.reconcileStaleActiveStages(); err != nil {
- 		return l.classifySystemHard(
- 			"reconcile.stale_active",
 --- a/loop/cook_completion.go
 +++ b/loop/cook_completion.go
-@@ -128,6 +128,12 @@
- 		canMerge, err := l.worktreeHasChanges(cook)
- 		if err != nil {
- 			return l.failStage(ctx, cook, fmt.Sprintf("merge check: %v", err))
+@@ -130,0 +131,6 @@
 +		}
 +		if cook.stage.TaskKey == "execute" && !canMerge {
 +			return l.failStage(ctx, cook, "execute produced no mergeable changes")
 +		}
 +		if canMerge && l.config.Mode == "supervised" {
 +			return l.parkPendingReview(cook, "awaiting supervised merge")
- 		}
- 		l.emitEvent(ingest.EventStageCompleted, map[string]any{
- 			"order_id":    cook.orderID,

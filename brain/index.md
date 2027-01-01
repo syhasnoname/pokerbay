@@ -1,5 +1,9 @@
 # Brain
 
+## Codebase
+- [[codebase/index]]
+- [[codebase/noodle-backlog]]
+
 ## Plans
 - [[plans/01-pokerbay-v1]]
 - [[plans/02-pokerbay-product]]
