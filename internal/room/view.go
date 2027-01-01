@@ -14,6 +14,8 @@ type SeatView struct {
 }
 
 type View struct {
+	Chat                                                                 bool
+	Messages                                                             []Message
 	Status, Fault, Next, Pre                                             string
 	Paused, Last, Away, Rebuy, Auto, Hosted                              bool
 	Recover, Until, Bank                                                 int64
@@ -89,6 +91,8 @@ func (r *Room) view(seat int, who Identity) (v View, changed <-chan struct{}) {
 				return
 			}
 		}
+		v.Chat = s.Rules.Chat
+		v.Messages = s.Messages
 		table := s.Phase == Playing || s.Phase == Result
 		if table {
 			v.Dealer = h.Dealer

@@ -24,6 +24,7 @@ func fresh(rules config.Values) state {
 	return state{Session: rand.Text(), Rules: rules, Invite: rand.Text(), Phase: Lobby, Hand: engine.Hand{Dealer: -1, Actor: -1}}
 }
 func (s state) clone() state {
+	s.Messages = slices.Clone(s.Messages)
 	s.Guests = slices.Clone(s.Guests)
 	return s
 }
@@ -100,6 +101,7 @@ func (s *state) seat(m member, i, amount int, now time.Time) error {
 	if !m.Online || m.Away {
 		m.Until = now.Add(hold).UnixMilli()
 	}
+	s.announce(m.Name, "join", "", now)
 	s.Seats[i] = m
 	s.wait(now)
 	return nil
@@ -111,9 +113,11 @@ func (s *state) stand(i int, now time.Time) {
 	m.Pre = ""
 	m.Until = 0
 	m.Request = 0
+	s.announce(m.Name, "leave", "", now)
 	m.Status = "idle"
 	m.Ready = false
 	s.Guests = append(s.Guests, m)
+	s.announce(m.Name, "join", "", now)
 	s.Seats[i] = member{}
 	s.reserve(now)
 	s.wait(now)

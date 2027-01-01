@@ -20,6 +20,7 @@ const (
 )
 
 type member struct {
+	Spoke                                                          int64
 	Status, Next, Pre                                              string
 	Paid, Rebuys, Hands, Timeouts, Offer, Request, Auto, PreAmount int
 	Until, Bank                                                    int64
@@ -31,6 +32,7 @@ type member struct {
 }
 
 type state struct {
+	Messages              []Message
 	Dealt                 [engine.Seats]string
 	Session               string
 	Guests                []member

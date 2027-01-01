@@ -1,3 +1,5 @@
+import { L, explain } from "./locale"
+import { desktop } from "./windows"
 import { brand, card, chips, felt, portrait } from "./art"
 
 interface Player {
@@ -15,6 +17,8 @@ interface Player {
 }
 
 export interface View {
+  Chat: boolean
+  Messages: { Name: string; Text: string; Kind: string; At: number }[] | null
   Status: string
   Fault: string
   Next: string
@@ -56,8 +60,19 @@ export interface View {
 }
 
 type Send = (action: string, amount?: number) => void
-const streets = ["翻牌前", "翻牌", "转牌", "河牌"]
-const ranks = ["", "高牌", "一对", "两对", "三条", "顺子", "同花", "葫芦", "四条", "同花顺"]
+const streets = () => [L("翻牌前", "Preflop"), L("翻牌", "Flop"), L("转牌", "Turn"), L("河牌", "River")]
+const ranks = () => [
+  "",
+  L("高牌", "High card"),
+  L("一对", "Pair"),
+  L("两对", "Two pair"),
+  L("三条", "Trips"),
+  L("顺子", "Straight"),
+  L("同花", "Flush"),
+  L("葫芦", "Full house"),
+  L("四条", "Quads"),
+  L("同花顺", "Straight flush"),
+]
 const div = (cls: string, text = "") =>
   Object.assign(document.createElement("div"), { className: cls, textContent: text })
 const button = (label: string, action: () => void) =>
@@ -76,62 +91,81 @@ function actions(v: View, area: HTMLElement, send: Send) {
   const mine = v.Seats[v.Mine]!
   const options = v.Legal
   if (v.Phase === "lobby" || v.Phase === "countdown") {
-    if (!mine.Stack) area.append("筹码已用完")
+    if (!mine.Stack) area.append(L("筹码已用完", "Out of chips"))
     else if (!v.Hand)
-      area.append(button(mine.Ready ? "取消准备" : "准备", () => send(mine.Ready ? "cancel" : "ready")))
-    else area.append("等待其他玩家加入")
+      area.append(
+        button(mine.Ready ? L("取消准备", "Unready") : L("准备", "Ready"), () =>
+          send(mine.Ready ? "cancel" : "ready"),
+        ),
+      )
+    else area.append(L("等待其他玩家加入", "Waiting for players"))
     return
   }
   if (v.Phase === "result") {
     const winners = v.Seats.filter((p) => p.Won)
-    area.append(div("winners", winners.map((p) => p.Name + " +" + p.Won + " " + ranks[p.Rank]).join("　")))
+    area.append(div("winners", winners.map((p) => p.Name + " +" + p.Won + " " + ranks()[p.Rank]).join("　")))
     return
   }
   if (!options) {
     area.append(
-      mine.Folded ? "本手已弃牌" : !mine.In ? "下一手入局" : !mine.Stack ? "已全下" : "等待其他玩家行动",
+      mine.Folded
+        ? L("本手已弃牌", "Folded")
+        : !mine.In
+          ? L("下一手入局", "In next hand")
+          : !mine.Stack
+            ? L("已全下", "All in")
+            : L("等待其他玩家行动", "Waiting for action"),
     )
     return
   }
   const row = div("actions")
   const { Call, Min, Max } = options
-  const call = button(Call ? "跟注 " + Call : "过牌", () => send(Call ? "call" : "check", Call))
+  const call = button(Call ? L("跟注 ", "Call ") + Call : L("过牌", "Check"), () =>
+    send(Call ? "call" : "check", Call),
+  )
   call.id = "call"
   row.append(
-    button("弃牌", () => send("fold")),
+    button(L("弃牌", "Fold"), () => send("fold")),
     call,
   )
   if (Min) {
     const sets = div("sets")
     const presets = div("choices")
     const edit = div("bets")
-    const slider = Object.assign(document.createElement("input"), { type: "range", ariaLabel: "调整总额" })
+    const slider = Object.assign(document.createElement("input"), {
+      type: "range",
+      ariaLabel: L("调整总额", "Adjust total"),
+    })
     const amount = Object.assign(document.createElement("input"), {
       type: "number",
       inputMode: "numeric",
-      ariaLabel: "本轮总额",
+      ariaLabel: L("本轮总额", "Street total"),
     })
     const raise = button("", () => send("raise", amount.valueAsNumber))
     raise.id = "raise"
     function update(n: number) {
       raise.disabled = !Number.isInteger(n) || n < Min || n > Max
       raise.textContent = raise.disabled
-        ? `限 ${Min}–${Max}`
-        : (n === Max ? "全下 " : mine.Bet + Call ? "加注到 " : "下注 ") + n
+        ? `${L("限", "Range")} ${Min}–${Max}`
+        : (n === Max
+            ? L("全下 ", "All in ")
+            : mine.Bet + Call
+              ? L("加注到 ", "Raise to ")
+              : L("下注 ", "Bet ")) + n
       if (!raise.disabled) slider.value = String(n)
     }
     function choose(n: number) {
       amount.value = String(Math.max(Min, Math.min(Max, Math.floor(n))))
       update(amount.valueAsNumber)
     }
-    const choices = v.Street ? ["1/3", "1/2", "2/3", "3/4", "满池"] : ["2.5BB", "3BB", "4BB", "5BB"]
+    const choices = v.Street ? ["1/3", "1/2", "2/3", "3/4", L("满池", "Pot")] : ["2.5BB", "3BB", "4BB", "5BB"]
     choices.forEach((label, i) => {
       const value = v.Street
         ? mine.Bet + Call + (v.Pot + Call) * [1 / 3, 0.5, 2 / 3, 0.75, 1][i]!
         : parseFloat(label) * v.BB
       presets.append(button(label, () => choose(value)))
     })
-    presets.append(button("全下", () => choose(Max)))
+    presets.append(button(L("全下", "All in"), () => choose(Max)))
     for (const input of [slider, amount]) {
       input.min = String(Min)
       input.max = String(Max)
@@ -147,7 +181,7 @@ function actions(v: View, area: HTMLElement, send: Send) {
   area.append(row)
 }
 
-export function table(send: Send) {
+export function table(send: Send, records?: (node: HTMLElement, tab: number) => void) {
   const main = document.querySelector("main")!
   main.id = "game"
   main.innerHTML = `
@@ -161,6 +195,18 @@ export function table(send: Send) {
     <div class="bar rui-well"><span id="message" role="alert"></span><span id="balance"></span></div>`
   const get = (id: string) => document.getElementById(id)!
   get("brand").append(brand())
+  let current: [View, string, string] | undefined
+  const tools = records
+    ? desktop(
+        main,
+        send,
+        () => {
+          if (current) render(...current)
+        },
+        records,
+      )
+    : undefined
+  let previous: View | undefined
   let size = 6
   const menu = document.createElement("dialog")
   menu.className = "rui-panel"
@@ -176,19 +222,27 @@ export function table(send: Send) {
     menu.replaceChildren()
     get("options").onclick = () => menu.showModal()
     if (!mine) return
-    menu.append(div("", "时间银行 " + Math.ceil(v.Bank / 1000) + " 秒 · 累计带入 " + v.Paid))
+    menu.append(
+      div(
+        "",
+        L("时间银行 ", "Time bank ") +
+          Math.ceil(v.Bank / 1000) +
+          L(" 秒 · 累计带入 ", "s · Bought in ") +
+          v.Paid,
+      ),
+    )
     const choice = (name: string, action: string, amount = 0) =>
       menu.append(button(name, () => submit(action, amount)))
     if (!lock) {
       if (mine.Stack) {
-        if (v.Away) choice("返回牌桌", "back")
-        else choice(v.Phase === "playing" ? "下手暂离" : "暂离", "away")
+        if (v.Away) choice(L("返回牌桌", "Return"), "back")
+        else choice(v.Phase === "playing" ? L("下手暂离", "Sit out next hand") : L("暂离", "Sit out"), "away")
       }
-      choice(v.Phase === "playing" ? "下手离桌" : "离桌", "leave")
-      if (v.Next) choice("取消下手安排", "stay")
+      choice(v.Phase === "playing" ? L("下手离桌", "Leave next hand") : L("离桌", "Leave"), "leave")
+      if (v.Next) choice(L("取消下手安排", "Cancel next hand plan"), "stay")
       if (v.Phase !== "playing")
         v.Seats.forEach((p, i) => {
-          if (!p.Name) choice("换到 " + (i + 1) + " 号座", "move", i + 1)
+          if (!p.Name) choice(L("换到 ", "Move to ") + (i + 1) + L(" 号座", " seat"), "move", i + 1)
         })
       if (v.Rebuy) {
         const input = Object.assign(document.createElement("input"), {
@@ -196,32 +250,33 @@ export function table(send: Send) {
           value: String(v.Initial),
           min: String(v.Min),
           max: String(v.Max),
-          ariaLabel: "补充金额",
+          ariaLabel: L("补充金额", "Rebuy amount"),
         })
-        menu.append(div("", `补充范围 ${v.Min}–${v.Max}`), input)
+        menu.append(div("", `${L("补充范围", "Rebuy range")} ${v.Min}–${v.Max}`), input)
         menu.append(
-          button(v.Auto ? "关闭自动补充" : "启用自动补充", () =>
-            submit("auto", v.Auto ? 0 : input.valueAsNumber),
+          button(
+            v.Auto ? L("关闭自动补充", "Disable auto rebuy") : L("启用自动补充", "Enable auto rebuy"),
+            () => submit("auto", v.Auto ? 0 : input.valueAsNumber),
           ),
         )
         if (!mine.Stack && !v.Request && v.Phase !== "playing")
-          menu.append(button("确认补充", () => submit("rebuy", input.valueAsNumber)))
+          menu.append(button(L("确认补充", "Confirm rebuy"), () => submit("rebuy", input.valueAsNumber)))
       }
       if (v.Phase === "playing" && mine.In && !mine.Folded && mine.Stack && !v.Legal && v.Actor >= 0) {
         const due = Math.min(mine.Stack, Math.max(...v.Seats.map((x) => x.Bet)) - mine.Bet)
-        menu.append(div("", "预操作 · 轮到你时再次检查"))
+        menu.append(div("", L("预操作 · 轮到你时再次检查", "Preset · rechecked on your turn")))
         for (const [op, label] of Object.entries({
-          fold: "自动弃牌",
-          check: "自动过牌",
-          "check-fold": "过牌或弃牌",
-          call: "跟注当前 " + due,
-          any: "跟注任意金额",
-          cancel: "取消预操作",
+          fold: L("自动弃牌", "Auto fold"),
+          check: L("自动过牌", "Auto check"),
+          "check-fold": L("过牌或弃牌", "Check or fold"),
+          call: L("跟注当前 ", "Call current ") + due,
+          any: L("跟注任意金额", "Call any"),
+          cancel: L("取消预操作", "Cancel preset"),
         }))
           choice((v.Pre === op ? "✓ " : "") + label, "pre:" + op)
       }
     }
-    menu.append(button("关闭", () => menu.close()))
+    menu.append(button(L("关闭", "Close"), () => menu.close()))
   }
   const stage = get("stage")
   const arena = get("arena")
@@ -234,7 +289,9 @@ export function table(send: Send) {
     const remaining = deadline - Date.now()
     const inBank = remaining > 0 && remaining <= reserve
     get("clock").textContent = deadline
-      ? (inBank ? "银行 " : "") + Math.max(0, Math.ceil((remaining - (inBank ? 0 : reserve)) / 1000)) + " 秒"
+      ? (inBank ? L("银行 ", "Bank ") : "") +
+        Math.max(0, Math.ceil((remaining - (inBank ? 0 : reserve)) / 1000)) +
+        L(" 秒", "s")
       : ""
   }
   const interval = setInterval(clock, 250)
@@ -281,10 +338,10 @@ export function table(send: Send) {
   function textGuest(label: string, v: View, lock: string, error: string) {
     deadline = v.Until ? Date.now() + v.Until - v.Now : 0
     clock()
-    get("hand").textContent = "等待区"
+    get("hand").textContent = L("等待区", "Waiting room")
     get("turn").textContent = label
     get("message").textContent = error || lock || label
-    get("balance").textContent = "保留 " + v.Stack
+    get("balance").textContent = L("保留 ", "Reserved ") + v.Stack
     if (lock) {
       controls.append(lock)
       return
@@ -295,21 +352,49 @@ export function table(send: Send) {
         min: String(v.Min),
         max: String(v.Max),
         value: String(v.Initial),
-        ariaLabel: "带入金额",
+        ariaLabel: L("带入金额", "Buy-in"),
       })
       if (!v.Paid) controls.append(amount)
-      controls.append(button("确认入座", () => send("accept", v.Paid ? 0 : amount.valueAsNumber)))
+      controls.append(
+        button(L("确认入座", "Take seat"), () => send("accept", v.Paid ? 0 : amount.valueAsNumber)),
+      )
     }
-    if (v.Status === "queue") controls.append(button("退出候补", () => send("withdraw")))
-    if (v.Status === "idle") controls.append(button("重新排队", () => send("queue")))
+    if (v.Status === "queue") controls.append(button(L("退出候补", "Leave queue"), () => send("withdraw")))
+    if (v.Status === "idle") controls.append(button(L("重新排队", "Rejoin queue"), () => send("queue")))
     if (!controls.childElementCount) controls.append(label)
   }
   function render(v: View, lock: string, error: string) {
+    current = [v, lock, error]
+    tools?.update(v, lock.includes("连接") || lock.includes("Reconnect"))
+    main.querySelector("h1")!.firstChild!.textContent = L(
+      "♠ PokerBay · 无限注德州扑克",
+      "♠ PokerBay · No-limit Hold’em",
+    )
+    get("options").textContent = L("牌桌操作", "Table")
+    error = explain(error)
+    const old = get("controls").querySelector<HTMLInputElement>("input[type=number]")
+    const keep =
+      old &&
+      previous?.Hand === v.Hand &&
+      previous.Actor === v.Actor &&
+      previous.Street === v.Street &&
+      previous.Pot === v.Pot
+        ? old.value
+        : undefined
+    stage.classList.toggle(
+      "deal",
+      !!previous &&
+        (previous.Hand !== v.Hand ||
+          previous.Street !== v.Street ||
+          previous.Pot !== v.Pot ||
+          previous.Phase !== v.Phase),
+    )
+    previous = v
     size = v.Seats.length
     main.querySelector("h1 span")!.textContent = v.SB + " / " + v.BB
-    if (v.Fault) lock = "存储异常，牌局已暂停，计时已冻结 · " + v.Fault
-    else if (v.Recover) lock = "重连缓冲中"
-    else if (v.Paused) lock = "房主已暂停牌局"
+    if (v.Fault) lock = L("存储异常，牌局已暂停，计时已冻结 · ", "Storage issue · game paused · ") + v.Fault
+    else if (v.Recover) lock = L("重连缓冲中", "Resuming")
+    else if (v.Paused) lock = L("房主已暂停牌局", "Paused by host")
     setup(v, lock)
     if (v.Mine < 0) {
       arena.hidden = true
@@ -318,14 +403,14 @@ export function table(send: Send) {
       controls.replaceChildren()
       const label =
         v.Status === "pending"
-          ? "等待房主审批"
+          ? L("等待房主审批", "Awaiting approval")
           : v.Status === "denied"
-            ? "申请已拒绝"
+            ? L("申请已拒绝", "Request denied")
             : v.SeatOffer
-              ? v.SeatOffer + " 号座已为你预留"
+              ? v.SeatOffer + L(" 号座已为你预留", " · seat reserved")
               : v.Status === "queue"
-                ? "候补第 " + v.Position + " 位"
-                : "已离桌"
+                ? L("候补第 ", "Queue position ") + v.Position + L(" 位", " ")
+                : L("已离桌", "Off table")
       textGuest(label, v, lock, error)
       return
     }
@@ -341,37 +426,40 @@ export function table(send: Send) {
     }
     clock()
     get("hand").textContent = waiting
-      ? "入座 " + v.Seats.filter((s) => s.Name).length + " / " + size
-      : `第 ${v.Hand} 手 · ${result ? "结算" : streets[v.Street]}`
+      ? L("入座 ", "Players ") + v.Seats.filter((s) => s.Name).length + " / " + size
+      : `${L("第 ", "#")}${v.Hand}${L(" 手", "")} · ${result ? L("结算", "Result") : streets()[v.Street]}`
     get("turn").textContent =
       lock ||
       (v.Phase === "countdown"
-        ? "即将发牌"
+        ? L("即将发牌", "Dealing soon")
         : waiting
-          ? "等待全员准备"
+          ? L("等待全员准备", "Waiting for ready")
           : result
-            ? "本手结束"
+            ? L("本手结束", "Hand over")
             : v.Actor < 0
-              ? "发公共牌"
+              ? L("发公共牌", "Dealing board")
               : v.Actor === v.Mine
-                ? "轮到你行动"
-                : v.Seats[v.Actor]!.Name + " 行动中")
-    get("balance").textContent = "筹码 " + me.Stack
+                ? L("轮到你行动", "Your turn")
+                : v.Seats[v.Actor]!.Name + L(" 行动中", " to act"))
+    get("balance").textContent = L("筹码 ", "Chips ") + me.Stack
     get("message").textContent =
       error ||
       lock ||
       (waiting
-        ? "至少 2 人准备后开局"
+        ? L("至少 2 人准备后开局", "At least two ready players required")
         : me.Returned
-          ? "未跟注退回 " + me.Returned
-          : "● 已连接　" + (v.Mine + 1) + " 号座 · " + me.Name)
+          ? L("未跟注退回 ", "Uncalled returned ") + me.Returned
+          : L("● 已连接　", "● Connected ") + (v.Mine + 1) + L(" 号座 · ", " · ") + me.Name)
     if (!error && !lock) {
-      if (v.Last) get("message").textContent = "这是本场最后一手"
-      else if (v.Request) get("message").textContent = "补充 " + v.Request + " 待审批"
-      else if (v.Away) get("message").textContent = "暂离中 · 保座 10 分钟"
-      else if (v.Hosted) get("message").textContent = "房间自动托管中"
-      else if (v.Next) get("message").textContent = v.Next === "leave" ? "下手离桌" : "下手暂离"
-      else if (v.Pre) get("message").textContent = "已设置预操作"
+      if (v.Last) get("message").textContent = L("这是本场最后一手", "Last hand of the session")
+      else if (v.Request)
+        get("message").textContent = L("补充 ", "Rebuy ") + v.Request + L(" 待审批", " pending")
+      else if (v.Away) get("message").textContent = L("暂离中 · 保座 10 分钟", "Away · seat held for 10 min")
+      else if (v.Hosted) get("message").textContent = L("房间自动托管中", "Automatic management")
+      else if (v.Next)
+        get("message").textContent =
+          v.Next === "leave" ? L("下手离桌", "Leave next hand") : L("下手暂离", "Sit out next hand")
+      else if (v.Pre) get("message").textContent = L("已设置预操作", "Preset saved")
     }
     get("message").classList.toggle("warn", !!error || !!lock)
     get("board").replaceChildren(
@@ -381,10 +469,10 @@ export function table(send: Send) {
     pot.replaceChildren(
       chips(),
       waiting
-        ? "盲注 " + v.SB + " / " + v.BB
+        ? L("盲注 ", "Blinds ") + v.SB + " / " + v.BB
         : result
-          ? "已分配 " + v.Seats.reduce((n, s) => n + s.Won, 0)
-          : "底池 " + v.Pot,
+          ? L("已分配 ", "Paid ") + v.Seats.reduce((n, s) => n + s.Won, 0)
+          : L("底池 ", "Pot ") + v.Pot,
     )
     players.replaceChildren()
     for (let i = 0; i < size; i++) {
@@ -395,7 +483,7 @@ export function table(send: Send) {
       box.dataset.seat = String(seat + 1)
       if (!p.Name) {
         box.classList.add("empty")
-        box.append(seat + 1 + " 号空座")
+        box.append(seat + 1 + L(" 号空座", " · Open"))
       } else {
         box.classList.toggle("out", p.Folded)
         box.classList.toggle("active", seat === v.Actor || p.Won > 0)
@@ -404,23 +492,34 @@ export function table(send: Send) {
         chip.prepend(Object.assign(document.createElement("span"), { className: "coin" }))
         label.append(div("", p.Name), chip)
         box.append(portrait(p.Avatar), label)
-        const role = [seat === v.Dealer ? "D" : "", seat === v.Small ? "小盲" : seat === v.Big ? "大盲" : ""]
+        const msg = v.Messages?.slice()
+          .reverse()
+          .find((m) => m.Name === p.Name)
+        if (msg?.Kind === "say" && v.Now - msg.At < 4000) {
+          const bubble = div("bubble", msg.Text)
+          bubble.style.animationDelay = Math.min(0, msg.At - v.Now) + "ms"
+          box.append(bubble)
+        }
+        const role = [
+          seat === v.Dealer ? "D" : "",
+          seat === v.Small ? L("小盲", "SB") : seat === v.Big ? L("大盲", "BB") : "",
+        ]
           .filter(Boolean)
           .join(" ")
         const tag = waiting
           ? p.Ready
-            ? "已准备"
-            : "未准备"
+            ? L("已准备", "Ready")
+            : L("未准备", "Not ready")
           : !p.In
-            ? "下一手"
+            ? L("下一手", "Next")
             : p.Folded
-              ? "弃牌"
+              ? L("弃牌", "Fold")
               : result
                 ? p.Won
                   ? "+" + p.Won
                   : ""
                 : !p.Stack
-                  ? "全下"
+                  ? L("全下", "All in")
                   : p.Bet
                     ? String(p.Bet)
                     : ""
@@ -437,18 +536,24 @@ export function table(send: Send) {
     controls.replaceChildren()
     if (lock) controls.append(lock)
     else if (v.Away && v.Phase !== "playing") {
-      if (me.Stack) controls.append(button("返回牌桌", () => send("back")))
-      else if (v.Request) controls.append("等待房主审批")
+      if (me.Stack) controls.append(button(L("返回牌桌", "Return"), () => send("back")))
+      else if (v.Request) controls.append(L("等待房主审批", "Awaiting approval"))
       else if (v.Rebuy) {
-        controls.append(button("补充筹码", () => menu.showModal()))
+        controls.append(button(L("补充筹码", "Rebuy"), () => menu.showModal()))
         if (!menu.open) menu.showModal()
-      } else controls.append("筹码已用完")
+      } else controls.append(L("筹码已用完", "Out of chips"))
     } else actions(v, controls, send)
+    const amount = controls.querySelector<HTMLInputElement>("input[type=number]")
+    if (keep !== undefined && amount) {
+      amount.value = keep
+      amount.dispatchEvent(new Event("input"))
+    }
     layout()
   }
   return {
     render,
     dispose() {
+      tools?.dispose()
       clearInterval(interval)
       observer.disconnect()
       menu.close()

@@ -1,3 +1,15 @@
+import { english, L } from "./locale"
+if ("serviceWorker" in navigator && isSecureContext)
+  void navigator.serviceWorker.register("/sw.js").catch(() => {})
+if (english) {
+  document.title = "PokerBay · Room"
+  document.querySelector("h1")!.lastChild!.textContent = "Room"
+  document.querySelectorAll("dt").forEach((label, i) => (label.textContent = i ? "Server" : "Room name"))
+  document.getElementById("check")!.lastChild!.textContent = "Check connection"
+  document.querySelectorAll("footer a").forEach((a, i) => (a.textContent = i ? "Admin" : "Join"))
+  document.querySelector("footer span:last-child")!.lastChild!.textContent =
+    " · Use your invite link for private rooms"
+}
 import { admin } from "./admin"
 import { enter } from "./game"
 const room = document.querySelector<HTMLElement>("#room")!
@@ -10,7 +22,7 @@ address.textContent = location.origin
 async function checkConnection(): Promise<void> {
   check.disabled = true
   indicator.dataset.state = "pending"
-  indicator.textContent = "正在检查连接…"
+  indicator.textContent = L("正在检查连接…", "Checking…")
   room.textContent = "—"
   try {
     const response = await fetch("/api/room", {
@@ -30,10 +42,10 @@ async function checkConnection(): Promise<void> {
     }
     room.textContent = data.name
     indicator.dataset.state = "success"
-    indicator.textContent = "连接正常"
+    indicator.textContent = L("连接正常", "Connected")
   } catch {
     indicator.dataset.state = "error"
-    indicator.textContent = "连接失败，请重试"
+    indicator.textContent = L("连接失败，请重试", "Connection failed. Retry")
   } finally {
     check.disabled = false
   }

@@ -1,3 +1,4 @@
+import { L, english, explain } from "./locale"
 import { download } from "./backups"
 import { portrait } from "./art"
 import { table, type View } from "./table"
@@ -27,7 +28,7 @@ export function enter(invite: string) {
   const main = document.querySelector("main")!
   const banner = document.querySelector(".rui-well")!
   const heading = document.querySelector("h1")!
-  heading.lastChild!.textContent = "PokerBay · 加入牌桌"
+  heading.lastChild!.textContent = L("PokerBay · 加入牌桌", "PokerBay · Join")
   main.id = "entry"
   const records = document.createElement("button")
   records.type = "button"
@@ -51,6 +52,17 @@ export function enter(invite: string) {
     <label>座位 <select name="seat"><option value="0">快速入座</option></select></label>
     <div id="notice" role="alert"></div>
     <button type="submit" class="rui-btn" disabled>带入 1,000 · 加入房间</button>`
+  if (english) {
+    form.querySelector("legend")!.textContent = "Avatar"
+    form.querySelector("option")!.textContent = "First available"
+    form
+      .querySelectorAll("label")
+      .forEach(
+        (label, i) => (label.firstChild!.textContent = ["Nickname ", "Password ", "Buy-in ", "Seat "][i]!),
+      )
+    form.querySelector("input")!.placeholder = "Table name"
+    form.querySelector("#info")!.textContent = "Checking invitation…"
+  }
   main.replaceChildren(heading, banner, form)
   const info = form.querySelector("#info")!
   const notice = form.querySelector("#notice")!
@@ -65,7 +77,7 @@ export function enter(invite: string) {
       value: String(i),
       checked: i === 0,
     })
-    radio.ariaLabel = "头像 " + (i + 1)
+    radio.ariaLabel = L("头像 ", "Avatar ") + (i + 1)
     label.append(radio, portrait(i))
     avatars.append(label)
   }
@@ -83,10 +95,10 @@ export function enter(invite: string) {
     try {
       const { Occupied, Error, Name, Small, Big, Initial, Access, Min, Max } = await request({})
       if (!Occupied) {
-        info.textContent = Error ?? "邀请不可用"
+        info.textContent = Error ? explain(Error) : L("邀请不可用", "Invalid invite")
         return
       }
-      info.textContent = `${Name}　盲注 ${Small} / ${Big}　${Occupied.filter(Boolean).length} / ${Occupied.length} 人`
+      info.textContent = `${Name}　${L("盲注", "Blinds")} ${Small} / ${Big}　${Occupied.filter(Boolean).length} / ${Occupied.length} ${L("人", "players")}`
       document.getElementById("secret")!.hidden = Access !== "password"
       const buyin = form.querySelector<HTMLInputElement>("[name=buyin]")!
       buyin.min = String(Min)
@@ -96,30 +108,33 @@ export function enter(invite: string) {
       document.getElementById("money")!.hidden = willWait
       buyin.disabled = willWait
       buyin.oninput = () => {
-        submit.textContent = "带入 " + buyin.value + " · 加入房间"
+        submit.textContent = L("带入 ", "Buy in ") + buyin.value + L(" · 加入房间", " · Join room")
       }
       submit.textContent =
         Access === "approval"
-          ? "申请加入房间"
+          ? L("申请加入房间", "Apply to join")
           : Occupied.every(Boolean)
-            ? "加入候补"
-            : "带入 " + Initial.toLocaleString("en-US") + " · 加入房间"
+            ? L("加入候补", "Join queue")
+            : L("带入 ", "Buy in ") + Initial.toLocaleString("en-US") + L(" · 加入房间", " · Join room")
       select.length = 1
       Occupied.forEach((taken, i) => {
-        const option = new Option(`${i + 1} 号座${taken ? " · 已入座" : ""}`, String(i + 1))
+        const option = new Option(
+          `${i + 1} ${L("号座", "seat")}${taken ? L(" · 已入座", " · Taken") : ""}`,
+          String(i + 1),
+        )
         option.disabled = taken
         select.add(option)
       })
       submit.disabled = false
     } catch {
-      info.textContent = "无法连接房间，请刷新重试"
+      info.textContent = L("无法连接房间，请刷新重试", "Connection failed. Reload to retry")
     }
   }
   form.onsubmit = async (event) => {
     event.preventDefault()
     if (submit.disabled) return
     submit.disabled = true
-    notice.textContent = "正在入座…"
+    notice.textContent = L("正在入座…", "Joining…")
     const data = new FormData(form)
     try {
       // Keep the same proof even if the successful join response is lost.
@@ -133,14 +148,14 @@ export function enter(invite: string) {
         Amount: Number(data.get("buyin")),
       })
       if (result.Error) {
-        notice.textContent = result.Error
+        notice.textContent = explain(result.Error)
         localStorage.removeItem(key)
         await refresh()
         return
       }
       connect()
     } catch {
-      notice.textContent = "连接中断，请允许本地存储并重试"
+      notice.textContent = L("连接中断，请允许本地存储并重试", "Disconnected. Allow local storage and retry")
       submit.disabled = false
     }
   }
@@ -154,7 +169,16 @@ export function enter(invite: string) {
   let delay = 400
   let error = ""
   function render() {
-    if (view && ui) ui.render(view, !online ? "连接中断，正在重连…" : pending ? "等待服务器确认…" : "", error)
+    if (view && ui)
+      ui.render(
+        view,
+        !online
+          ? L("连接中断，正在重连…", "Reconnecting…")
+          : pending
+            ? L("等待服务器确认…", "Waiting for confirmation…")
+            : "",
+        error,
+      )
   }
   function send(action: string, amount = 0) {
     if (!view || !online || pending || socket.readyState !== WebSocket.OPEN) return
@@ -199,7 +223,7 @@ export function enter(invite: string) {
         localStorage.removeItem(pendingKey)
         if (ui) {
           ui.dispose()
-          main.replaceChildren("原场次已结束", records)
+          main.replaceChildren(L("原场次已结束", "Session ended"), records)
         } else void refresh()
       } else {
         if (message.Phase === "ended") {
@@ -208,11 +232,16 @@ export function enter(invite: string) {
           socket.close()
           localStorage.removeItem(pendingKey)
           main.id = "entry"
-          main.replaceChildren("场次已结束，请使用新的邀请链接。", records)
+          main.replaceChildren(
+            L("场次已结束，请使用新的邀请链接。", "Session ended. Use a new invite."),
+            records,
+          )
           return
         }
         view = message as View
-        ui ??= table(send)
+        ui ??= table(send, (node) => {
+          node.textContent = L("暂无已结束手牌", "No completed hands")
+        })
         if (pending && !view.Fault && (!online || retry)) {
           retry = false
           socket.send(pending)
@@ -225,7 +254,7 @@ export function enter(invite: string) {
     }
     socket.onclose = () => {
       online = false
-      notice.textContent = "连接中断，正在重连…"
+      notice.textContent = L("连接中断，正在重连…", "Reconnecting…")
       render()
       setTimeout(connect, delay)
       delay = Math.min(delay * 2, 5000)

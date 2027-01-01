@@ -20,7 +20,12 @@ test("desktop and touch entry load with all external requests blocked", async (t
   ]
   for (const [width, height] of sizes) {
     const mobile = width < 1024
-    const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
+    const page = await browser.newPage({
+      locale: "zh-CN",
+      viewport: { width, height },
+      isMobile: mobile,
+      hasTouch: mobile,
+    })
     page.setDefaultTimeout(5000)
     page.on("pageerror", (error) => errors.push(error.message))
     page.on("response", (response) => {
@@ -71,8 +76,9 @@ test("two private seats, lost call receipt, showdown and next deal", { timeout: 
   const browser = await chromium.launch({ executablePath: process.env.CHROME })
   t.after(() => browser.close())
   const errors = []
-  const desk = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const desk = await browser.newPage({ locale: "zh-CN", viewport: { width: 1280, height: 800 } })
   const phone = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
@@ -175,8 +181,8 @@ test("one-time admin, approval, seat reservation, lock and session end", { timeo
   const url = await startServer(t, "admin")
   const browser = await chromium.launch({ executablePath: process.env.CHROME })
   t.after(() => browser.close())
-  const admin = await browser.newPage()
-  const player = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const admin = await browser.newPage({ locale: "zh-CN" })
+  const player = await browser.newPage({ locale: "zh-CN", viewport: { width: 390, height: 844 } })
   const errors = []
   for (const page of [admin, player]) {
     page.setDefaultTimeout(8000)
@@ -210,7 +216,7 @@ test("persistent admin creates, verifies, downloads and restores a backup", { ti
   const url = await startServer(t, "admin", ["--mode", "persistent"])
   const browser = await chromium.launch({ executablePath: process.env.CHROME })
   t.after(() => browser.close())
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: "zh-CN" })
   const errors = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.setDefaultTimeout(7000)
@@ -230,4 +236,34 @@ test("persistent admin creates, verifies, downloads and restores a backup", { ti
   await click("确认恢复")
   await page.locator("#login").waitFor()
   assert.deepEqual(errors, [])
+})
+
+test("chat, language, desktop windows and cache scope", async (t) => {
+  const url = await startServer(t, true)
+  const browser = await chromium.launch({ executablePath: process.env.CHROME })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ locale: "en-US" })
+  page.setDefaultTimeout(7000)
+  let sockets = 0
+  page.on("websocket", () => sockets++)
+  await page.goto(url.href)
+  await page.locator("input[name=name]").fill("过牌")
+  await page.getByText(/Join room/).click()
+  await page.locator("#tools").getByText("Chat").click()
+  await page.locator(".aux").getByText("All In").click()
+  await page.locator(".bubble").getByText("All In").waitFor()
+  await page.getByText("过牌 › All In", { exact: true }).waitFor()
+  await page.locator(".aux header").getByText("−").click()
+  await page.locator("#tasks button").click()
+  await page.locator("#tools").getByText("Settings").click()
+  await page.getByText("简体中文").click()
+  await page.locator("#controls").getByText("准备").waitFor()
+  assert.equal(sockets, 1)
+  assert.equal(await page.locator("#balance").textContent(), "筹码 1000")
+  await page.screenshot({ path: "test-results/windows.png" })
+  const paths = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    return (await (await caches.open("pokerbay-ui-1")).keys()).map((r) => r.url)
+  })
+  assert.ok(paths.length > 2 && paths.every((p) => new URL(p).pathname.startsWith("/assets/")))
 })

@@ -6,7 +6,7 @@ import (
 	"net/http"
 )
 
-//go:embed dist/index.html dist/assets/*.js dist/assets/*.css dist/assets/*.svg dist/BevelBay-LICENSE.txt
+//go:embed dist/sw.js dist/manifest.webmanifest dist/icon.svg dist/index.html dist/assets/*.js dist/assets/*.css dist/assets/*.svg dist/BevelBay-LICENSE.txt
 var files embed.FS
 
 // Register only the entry page and individual files, never directory listings.
@@ -20,6 +20,9 @@ func Register(mux *http.ServeMux) {
 			http.ServeFileFS(w, r, files, "dist"+path)
 		})
 	}
+	serve("/sw.js")
+	serve("/manifest.webmanifest")
+	serve("/icon.svg")
 	serve("/BevelBay-LICENSE.txt")
 	assets, err := files.ReadDir("dist/assets")
 	if err != nil {

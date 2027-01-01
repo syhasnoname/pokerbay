@@ -27,7 +27,7 @@
 
 ## M3 界面与记录
 
-16. [ ] 完成多窗口、双语、音效、聊天、触控和 PWA 静态资源缓存 #client ~large [[plans/03-architecture/overview]]
+16. [x] 完成多窗口、双语、音效、聊天、触控和 PWA 静态资源缓存 #client ~large [[plans/03-architecture/overview]]
 17. [ ] 完成普通观众与公共大屏的独立授权、配对期限、延迟和散场播放 #view ~large [[plans/03-architecture/overview]]
 18. [ ] 实现逐手可见性、个人战绩、在线回放和单文件离线下载 #view ~large [[plans/03-architecture/overview]]
 19. [ ] 接入在线与离线发牌核对，复测缺失证据、隐私和回放时点 #view ~large [[plans/03-architecture/overview]]

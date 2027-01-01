@@ -1,0 +1,162 @@
+#tools,
+#tasks {
+  display: flex;
+  gap: 3px;
+}
+#tasks:not(:empty) {
+  padding: 3px 0;
+}
+#tasks [aria-pressed="true"] {
+  box-shadow: var(--rui-inset);
+  font-weight: bold;
+}
+#tools button,
+#tasks button,
+.aux header button {
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: 13px;
+}
+.aux {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  resize: both;
+  overflow: hidden;
+  width: min(430px, 95vw);
+  height: min(360px, 80dvh);
+  min-width: 260px;
+  min-height: 160px;
+  max-width: 98vw;
+  max-height: 90dvh;
+  padding: 4px;
+  box-shadow:
+    var(--rui-raised),
+    4px 5px #00333377;
+}
+.aux header {
+  background: var(--rui-title-bg);
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  cursor: move;
+  touch-action: none;
+}
+.aux strong {
+  flex: 1;
+  padding-left: 5px;
+}
+.aux > div,
+.aux form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+  gap: 6px;
+  padding: 5px;
+}
+.aux ol {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+  list-style: none;
+  overflow-wrap: anywhere;
+  background: white;
+  box-shadow: var(--rui-inset);
+  margin: 0;
+}
+.aux fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+}
+.aux input {
+  width: 65%;
+  flex: 1 1 65%;
+}
+.aux fieldset button {
+  min-width: 36px;
+}
+.aux iframe {
+  width: 100%;
+  flex: 1;
+  border: 0;
+}
+.bubble {
+  position: absolute;
+  bottom: 110%;
+  background: #ffffdf;
+  color: #111;
+  box-shadow: 1px 1px black;
+  padding: 4px;
+  text-shadow: none;
+  white-space: nowrap;
+  max-width: 140%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  animation: fade 4s forwards;
+}
+@keyframes fade {
+  90% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0.3;
+    translate: 0 -10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deal .card,
+  .deal #pot,
+  .deal .active {
+    animation: deal 0.18s steps(4);
+  }
+}
+@media (max-width: 740px), (max-height: 500px) {
+  .aux {
+    inset: 2% !important;
+    width: 96% !important;
+    height: 94dvh !important;
+    resize: none;
+    max-height: 94dvh;
+  }
+  #tools button,
+  #tasks button {
+    font-size: 12px;
+    padding: 2px 4px;
+    min-height: 28px;
+  }
+  #tools {
+    gap: 1px;
+  }
+}
+@media (max-width: 650px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  #tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #tools button {
+    flex: 1;
+  }
+  #turn {
+    flex: 1;
+    text-align: right;
+  }
+  #tasks {
+    overflow: auto;
+  }
+}

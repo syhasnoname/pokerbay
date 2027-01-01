@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"strings"
 	"time"
 
 	"pokerbay/internal/config"
@@ -279,6 +280,10 @@ func (r *Room) apply(seat int, id string, c Command) (int, error) {
 	}
 	if seat < 0 {
 		if err := s.guestAction(id, c, now); err != nil {
+			return 0, err
+		}
+	} else if strings.HasPrefix(c.Action, "chat:") {
+		if err := s.say(m, strings.TrimPrefix(c.Action, "chat:"), now); err != nil {
 			return 0, err
 		}
 	} else if ready {

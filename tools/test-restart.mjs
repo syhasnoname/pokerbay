@@ -53,10 +53,10 @@ for (const mode of ["temporary", "persistent"]) {
     })
     const browser = await chromium.launch({ executablePath: process.env.CHROME })
     t.after(() => browser.close())
-    const admin = await browser.newPage()
+    const admin = await browser.newPage({ locale: "zh-CN" })
     await admin.goto(await start())
-    const a = await browser.newPage(),
-      b = await browser.newPage()
+    const a = await browser.newPage({ locale: "zh-CN" }),
+      b = await browser.newPage({ locale: "zh-CN" })
     const click = (p, name) => p.getByRole("button", { name, exact: true }).click()
     for (const [i, p] of [a, b].entries()) {
       p.setDefaultTimeout(10000)

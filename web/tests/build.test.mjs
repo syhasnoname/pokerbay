@@ -24,6 +24,7 @@ test("Vite emits a responsive page with local, versioned assets", async () => {
   for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
     if (
       ref === "/#join=public" ||
+      ref === "/manifest.webmanifest" ||
       ref === "/#admin" ||
       ref.startsWith("data:") ||
       ref === "/BevelBay-LICENSE.txt"
