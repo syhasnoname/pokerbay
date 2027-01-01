@@ -52,3 +52,8 @@
 +		}
 +		if canMerge && l.config.Mode == "supervised" {
 +			return l.parkPendingReview(cook, "awaiting supervised merge")
+--- a/internal/schemadoc/render.go
++++ b/internal/schemadoc/render.go
+@@ -265 +265 @@
+-	return t.PkgPath() == "encoding/json" && t.Name() == "RawMessage"
++	return t == reflect.TypeOf(json.RawMessage(nil))

@@ -21,3 +21,5 @@ mkdir -p ui/dist/client
 touch ui/dist/client/.placeholder
 go test ./loop -run "^TestPokerbay" -count=1
 go build -buildvcs=false -trimpath -o "$out" .
+"$out" schema orders >/dev/null
+"$out" schema mise >/dev/null
