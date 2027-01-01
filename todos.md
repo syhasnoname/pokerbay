@@ -6,8 +6,8 @@
 
 ## M1 局域网对战
 
-1. [ ] 创建 Go 单房间入口和 Vite 资源构建，验证一个程序提供桌面与手机页面 #package ~medium [[plans/03-architecture/overview]]
-2. [ ] 实现标准牌组、最佳五张比较及平局测试 #engine ~medium [[plans/03-architecture/overview]]
+1. [x] 创建 Go 单房间入口和 Vite 资源构建，验证一个程序提供桌面与手机页面 #package ~medium [[plans/03-architecture/overview]]
+2. [x] 实现标准牌组、最佳五张比较及平局测试 #engine ~medium [[plans/03-architecture/overview]]
 3. [ ] 实现盲注、合法动作、四轮下注和双人庄位顺序，覆盖短码全下 #engine ~large [[plans/03-architecture/overview]]
 4. [ ] 实现未跟注退回、主池和边池分配，验证 A13 余筹样例 #engine ~medium [[plans/03-architecture/overview]]
 5. [ ] 实现房间串行队列、就座、全员准备和逐手推进 #room ~large [[plans/03-architecture/overview]]

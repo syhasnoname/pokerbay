@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+[ -x bin/noodle ] || tools/build-noodle
+export NOODLE_TODOS_FILE="$PWD/todos.md" POKERBAY_MILESTONE=M1
+exec bin/noodle start "$@"

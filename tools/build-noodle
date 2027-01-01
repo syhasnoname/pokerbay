@@ -1,0 +1,21 @@
+#!/bin/sh
+# Local CLI only. Keep upstream's polling cycle, avoid self-triggering inotify writes.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p bin
+out="$PWD/bin/noodle"
+src=$(go mod download -json github.com/poteto/noodle@v0.1.5 | python3 -c '
+import json, sys
+mod = json.load(sys.stdin)
+if mod["Sum"] != "h1:dAX1Vs1Wr5FylU6geHDsg0bH4FkH8dMTlznI1R2GJCI=":
+    sys.exit("unexpected Noodle module")
+print(mod["Dir"])')
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp -R "$src/." "$tmp/"
+chmod -R u+w "$tmp"
+patch -d "$tmp" -p1 < tools/noodle.patch
+cd "$tmp"
+mkdir -p ui/dist/client
+touch ui/dist/client/.placeholder
+go build -buildvcs=false -trimpath -o "$out" .
