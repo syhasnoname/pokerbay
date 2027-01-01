@@ -2,7 +2,7 @@ mode = "supervised"
 
 [routing.defaults]
 provider = "codex"
-model = "gpt-5.4"
+model = "gpt-6.3-astra"
 
 [skills]
 paths = [".agents/skills"]
