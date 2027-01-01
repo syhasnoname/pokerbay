@@ -281,6 +281,7 @@ body:has(#game) {
   display: block;
 }
 .rui98 main#game {
+  max-width: none;
   width: 100%;
   height: 100dvh;
   display: flex;
@@ -486,6 +487,9 @@ body:has(#game) {
   .actions {
     gap: 3px;
   }
+  #stage .coin {
+    display: none;
+  }
   #stage .label,
   #stage .stack {
     font-size: 10px;
@@ -602,4 +606,10 @@ body:has(#game) {
 }
 #controls input[type="number"] {
   max-width: 100px;
+}
+.stack.large .coin {
+  display: none;
+}
+#stage .seat:has(.stack.large) > canvas {
+  display: none;
 }
