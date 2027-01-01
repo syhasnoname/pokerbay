@@ -111,7 +111,11 @@ func stream(c *websocket.Conn, r *room.Room, who room.Identity) {
 	alive := func(string) error { return c.SetReadDeadline(time.Now().Add(45 * time.Second)) }
 	alive("")
 	c.SetPongHandler(alive)
-	cmds := make(chan room.Command, 1)
+	type incoming struct {
+		command room.Command
+		at      time.Time
+	}
+	cmds := make(chan incoming, 1)
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -122,7 +126,7 @@ func stream(c *websocket.Conn, r *room.Room, who room.Identity) {
 				return
 			}
 			select {
-			case cmds <- cmd:
+			case cmds <- incoming{cmd, time.Now()}:
 			case <-done:
 				return
 			}
@@ -149,7 +153,12 @@ func stream(c *websocket.Conn, r *room.Room, who room.Identity) {
 			if !ok {
 				return
 			}
-			if write(r.Perform(who, cmd)) != nil {
+			ack := r.Perform(who, cmd.command)
+			result := struct {
+				room.Ack
+				Micros int64
+			}{ack, time.Since(cmd.at).Microseconds()}
+			if write(result) != nil {
 				return
 			}
 		case <-changed:
