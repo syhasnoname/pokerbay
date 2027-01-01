@@ -10,6 +10,7 @@ interface Person {
   Away: boolean
 }
 interface Room {
+  Devices: { ID: string; Name: string; Kind: string; Long: boolean }[] | null
   Name: string
   Invite: string
   Access: string
@@ -29,6 +30,7 @@ interface Room {
   Hosted: boolean
 }
 interface Reply {
+  Screen?: string
   KeyID?: string
   Warning?: string
   Token?: string
@@ -64,6 +66,13 @@ export function admin(entry: string) {
  <div id="summary" class="rui-well"></div><div id="commands"></div>
  <fieldset><legend>玩家与审批</legend><div id="people"></div></fieldset>
  <fieldset><legend>访问策略</legend><select id="access"><option value="invite">仅邀请</option><option value="public">公开</option><option value="password">入房密码</option><option value="approval">房主审批</option></select> <input id="door" type="password" autocomplete="off" placeholder="新入房密码"> <button class="rui-btn" id="change">应用</button></fieldset>
+ <fieldset><legend>观战与公共大屏</legend>
+ <label><input type="checkbox" id="long">长期有效（默认仅本场）</label>
+ <button class="rui-btn" id="screen-link">生成大屏链接</button>
+ <button class="rui-btn" id="screen-open">打开公共大屏</button><p><a id="screen"></a></p>
+ <a href="/#pair" target="_blank" rel="noopener">电视配对页</a>
+ <input id="code" placeholder="配对码"><button id="pair" class="rui-btn">确认配对</button>
+ <div id="devices"></div></fieldset>
  <fieldset><legend>本场邀请</legend><label>玩家可达地址 <input id="base"></label> <button id="generate" class="rui-btn">生成二维码</button><p><a id="invite"></a></p><img id="qr" hidden alt="玩家入房二维码"></fieldset>
  </section>
  <section id="settings" hidden><p>牌局规则从下一场生效。监听地址、端口和模式在重启后生效。</p><div id="fields"></div></section>
@@ -130,6 +139,7 @@ export function admin(entry: string) {
         location.reload()
         return
       }
+      if (result.Screen) link("screen", input("base").value.replace(/\/$/, "") + "/#screen=" + result.Screen)
       if (result.Owner) link("owner", location.origin + "/#admin=" + result.Owner)
       if (result.QR) {
         const img = $("qr") as HTMLImageElement
@@ -159,6 +169,21 @@ export function admin(entry: string) {
       busy = false
     }
   }
+  $("screen-link").onclick = () => void run("screen-link", { Confirm: input("long").checked })
+  $("screen-open").onclick = async () => {
+    const popup = window.open("about:blank", "_blank")
+    if (!popup) return
+    popup.opener = null
+    try {
+      const res = await request("screen-link", { Confirm: input("long").checked })
+      popup.location.replace(location.origin + "/#screen=" + res.Screen)
+    } catch (e) {
+      popup.close()
+      text("notice", String(e))
+    }
+  }
+  $("pair").onclick = () =>
+    void run("screen-approve", { Confirm: input("long").checked, Value: input("code").value })
   function settings() {
     const fields = $("fields")
     fields.replaceChildren()
@@ -190,6 +215,18 @@ export function admin(entry: string) {
   }
   function render() {
     const r = state.Room
+    $("devices").replaceChildren()
+    for (const d of r.Devices ?? []) {
+      const row = document.createElement("div")
+      row.textContent =
+        (d.Kind === "screen" ? "大屏" : "观众 " + d.Name) +
+        " · " +
+        d.ID.slice(0, 6) +
+        (d.Long ? " · 长期" : " · 本场")
+      if (d.Kind === "pending") row.append(btn("允许观战", () => void run("watch-approve", { Value: d.ID })))
+      row.append(btn("撤销", () => void run("screen-revoke", { Value: d.ID })))
+      $("devices").append(row)
+    }
     const tabs = $("tabs")
     tabs.replaceChildren()
     for (const [id, name] of Object.entries({

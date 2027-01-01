@@ -11,6 +11,21 @@ import (
 )
 
 func Register(mux *http.ServeMux, r *room.Room) {
+	mux.HandleFunc("POST /api/watch", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		var q room.WatchRequest
+		if req.Header.Get("Content-Type") != "application/json" || json.NewDecoder(http.MaxBytesReader(w, req.Body, 2048)).Decode(&q) != nil {
+			http.Error(w, "invalid", 400)
+			return
+		}
+		result, err := r.Watch(q)
+		if err != nil {
+			json.NewEncoder(w).Encode(map[string]string{"Error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(result)
+	})
 	mux.HandleFunc("POST /api/records", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		var q struct{ Token string }
@@ -41,7 +56,7 @@ func Register(mux *http.ServeMux, r *room.Room) {
 			return
 		}
 		if j.Token == "" {
-			json.NewEncoder(w).Encode(map[string]any{"Name": info.Name, "Occupied": info.Occupied, "Small": info.Small, "Big": info.Big, "Initial": info.Initial, "Min": info.Min, "Max": info.Max, "Access": info.Access})
+			json.NewEncoder(w).Encode(map[string]any{"Spectate": info.Spectate, "Name": info.Name, "Occupied": info.Occupied, "Small": info.Small, "Big": info.Big, "Initial": info.Initial, "Min": info.Min, "Max": info.Max, "Access": info.Access})
 			return
 		}
 		_, err := r.Join(j)

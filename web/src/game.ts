@@ -1,4 +1,5 @@
 import { L, english, explain } from "./locale"
+import { watch } from "./watch"
 import { download } from "./backups"
 import { portrait } from "./art"
 import { table, type View } from "./table"
@@ -11,6 +12,7 @@ function randomID() {
 
 interface JoinReply {
   Error?: string
+  Spectate: boolean
   Occupied?: boolean[]
   Name: string
   Small: number
@@ -68,6 +70,16 @@ export function enter(invite: string) {
   const notice = form.querySelector("#notice")!
   const select = form.querySelector("select")!
   const submit = form.querySelector<HTMLButtonElement>("button")!
+  const spectate = document.createElement("button")
+  spectate.type = "button"
+  spectate.className = "rui-btn"
+  spectate.hidden = true
+  spectate.textContent = L("观战", "Watch")
+  spectate.onclick = () => {
+    const data = new FormData(form)
+    watch("watch", { Invite: invite, Password: String(data.get("password")), Name: String(data.get("name")) })
+  }
+  form.append(spectate)
   const avatars = form.querySelector("#avatars")!
   for (let i = 0; i < 10; i++) {
     const label = document.createElement("label")
@@ -93,7 +105,8 @@ export function enter(invite: string) {
 
   async function refresh() {
     try {
-      const { Occupied, Error, Name, Small, Big, Initial, Access, Min, Max } = await request({})
+      const { Spectate, Occupied, Error, Name, Small, Big, Initial, Access, Min, Max } = await request({})
+      spectate.hidden = !Spectate
       if (!Occupied) {
         info.textContent = Error ? explain(Error) : L("邀请不可用", "Invalid invite")
         return

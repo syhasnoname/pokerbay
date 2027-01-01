@@ -396,7 +396,7 @@ export function table(send: Send, records?: (node: HTMLElement, tab: number) => 
     else if (v.Recover) lock = L("重连缓冲中", "Resuming")
     else if (v.Paused) lock = L("房主已暂停牌局", "Paused by host")
     setup(v, lock)
-    if (v.Mine < 0) {
+    if (records && v.Mine < 0) {
       arena.hidden = true
       stage.hidden = true
       players.replaceChildren()
@@ -416,7 +416,7 @@ export function table(send: Send, records?: (node: HTMLElement, tab: number) => 
     }
     arena.hidden = false
     stage.hidden = false
-    const me = v.Seats[v.Mine]!
+    const me = v.Seats[Math.max(v.Mine, 0)]!
     const result = v.Phase === "result"
     const waiting = v.Phase === "lobby" || v.Phase === "countdown"
     reserve = !lock && v.Actor === v.Mine && v.Mine >= 0 ? v.Bank : 0
@@ -476,7 +476,7 @@ export function table(send: Send, records?: (node: HTMLElement, tab: number) => 
     )
     players.replaceChildren()
     for (let i = 0; i < size; i++) {
-      const seat = (v.Mine + i) % size
+      const seat = (Math.max(v.Mine, 0) + i) % size
       const p = v.Seats[seat]!
       const box = div("seat")
       box.id = "seat" + i
@@ -534,7 +534,12 @@ export function table(send: Send, records?: (node: HTMLElement, tab: number) => 
       players.append(box)
     }
     controls.replaceChildren()
-    if (lock) controls.append(lock)
+    if (!records) {
+      get("balance").textContent = L("只读观战", "Spectating")
+      const msg = v.Messages?.at(-1)
+      get("message").textContent =
+        msg?.Kind === "say" ? msg.Name + " › " + msg.Text : L("公共牌桌", "Public table")
+    } else if (lock) controls.append(lock)
     else if (v.Away && v.Phase !== "playing") {
       if (me.Stack) controls.append(button(L("返回牌桌", "Return"), () => send("back")))
       else if (v.Request) controls.append(L("等待房主审批", "Awaiting approval"))

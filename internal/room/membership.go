@@ -24,6 +24,7 @@ func fresh(rules config.Values) state {
 	return state{Session: rand.Text(), Rules: rules, Invite: rand.Text(), Phase: Lobby, Hand: engine.Hand{Dealer: -1, Actor: -1}}
 }
 func (s state) clone() state {
+	s.Devices = slices.Clone(s.Devices)
 	s.Messages = slices.Clone(s.Messages)
 	s.Guests = slices.Clone(s.Guests)
 	return s

@@ -267,3 +267,24 @@ test("chat, language, desktop windows and cache scope", async (t) => {
   })
   assert.ok(paths.length > 2 && paths.every((p) => new URL(p).pathname.startsWith("/assets/")))
 })
+
+test("pair a read-only TV and revoke it", async (t) => {
+  const url = await startServer(t, "admin"),
+    browser = await chromium.launch({ executablePath: process.env.CHROME })
+  t.after(() => browser.close())
+  const admin = await browser.newPage({ locale: "zh-CN" }),
+    tv = await browser.newPage({ locale: "zh-CN" })
+  tv.setDefaultTimeout(6000)
+  admin.setDefaultTimeout(6000)
+  await admin.goto(url.href)
+  await tv.goto(url.origin + "/#pair")
+  await tv.getByText(/配对码/).waitFor()
+  const code = (await tv.locator("main").innerText()).match(/[A-Z2-7]{8}/)[0]
+  await admin.locator("#code").fill(code)
+  await admin.locator("#pair").click()
+  await tv.getByText("只读观战").waitFor()
+  await tv.screenshot({ path: "test-results/screen.png" })
+  await admin.locator("#devices button").click()
+  await tv.getByText(/观战已结束/).waitFor()
+  assert.equal(await tv.locator("#stage").count(), 0)
+})

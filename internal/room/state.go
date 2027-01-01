@@ -32,6 +32,8 @@ type member struct {
 }
 
 type state struct {
+	Devices               []device
+	Start                 int
 	Messages              []Message
 	Dealt                 [engine.Seats]string
 	Session               string

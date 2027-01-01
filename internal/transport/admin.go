@@ -155,6 +155,12 @@ func (a *Admin) perform(w http.ResponseWriter, r *http.Request, q request) (map[
 	result := map[string]any{"Admin": who.Admin}
 	switch q.Action {
 	case "status":
+	case "screen-link", "screen-approve", "screen-revoke", "watch-approve":
+		value, e := a.game.Display(q.Action, q.Value, q.Confirm)
+		if e != nil {
+			return nil, e
+		}
+		result["Screen"] = value
 	case "qr":
 		if len(q.Value) > 512 || !strings.HasPrefix(q.Value, "http") {
 			return nil, errors.New("请设置可访问的地址")
@@ -174,7 +180,7 @@ func (a *Admin) perform(w http.ResponseWriter, r *http.Request, q request) (map[
 		}
 	case "settings":
 		for k := range q.Changes {
-			if !who.Admin && !strings.HasPrefix(k, "table.") && !strings.HasPrefix(k, "rebuy.") && !strings.HasPrefix(k, "time_bank.") && !strings.HasPrefix(k, "timing.") {
+			if !who.Admin && !strings.HasPrefix(k, "table.") && !strings.HasPrefix(k, "spectating.") && !strings.HasPrefix(k, "rebuy.") && !strings.HasPrefix(k, "time_bank.") && !strings.HasPrefix(k, "timing.") {
 				return nil, errors.New("需要服务器管理员权限")
 			}
 		}
@@ -227,7 +233,7 @@ func (a *Admin) perform(w http.ResponseWriter, r *http.Request, q request) (map[
 		sources := map[string]string{}
 		saved := config.Fields{}
 		for k := range permitted {
-			if !strings.HasPrefix(k, "table.") && !strings.HasPrefix(k, "timing.") && !strings.HasPrefix(k, "time_bank.") && !strings.HasPrefix(k, "rebuy.") {
+			if !strings.HasPrefix(k, "table.") && !strings.HasPrefix(k, "timing.") && !strings.HasPrefix(k, "time_bank.") && !strings.HasPrefix(k, "spectating.") && !strings.HasPrefix(k, "rebuy.") {
 				delete(permitted, k)
 				continue
 			}

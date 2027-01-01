@@ -13,6 +13,7 @@ type Person struct {
 	Online, Away               bool
 }
 type Info struct {
+	Devices                                        []DeviceInfo
 	Hosted                                         bool
 	Name, Invite, Access, Phase, Fault, Management string
 	Small, Big, Initial, Min, Max, Number, Version int
@@ -26,6 +27,7 @@ func (r *Room) Info() (v Info) {
 	r.sync(func() {
 		s := &r.s
 		v = Info{Hosted: s.Rules.Management == "manual" && len(r.managers) == 0, Name: s.Rules.Name, Access: s.Rules.Access, Invite: s.Invite, Management: s.Rules.Management, Phase: s.Phase, Small: s.Rules.Small, Big: s.Rules.Big, Initial: s.Rules.Initial, Min: s.Rules.Min, Max: s.Rules.Max, Number: s.Number, Version: s.Version, Locked: s.Locked, Paused: s.Pause > 0, Last: s.Last, Spectate: s.Rules.Spectate, Fault: r.fault, FaultAt: r.faultAt, RecoverUntil: r.recoverUntil}
+		v.Devices = s.devices(time.Now().UnixMilli())
 		add := func(m member, i int) {
 			if m.Key != "" {
 				v.Players = append(v.Players, Person{m.Name, m.Status, i, m.Stack, m.Paid, m.Request, m.Online, m.Away})
@@ -87,7 +89,7 @@ func (r *Room) Manage(action, value, password string, rules config.Values) (err 
 			err = errors.New("恢复期间暂停管理操作")
 			return
 		}
-		if s.Phase == Ended && action != "new" {
+		if s.Phase == Ended && action != "new" && action != "spectate" {
 			err = ErrInvite
 			return
 		}
@@ -105,6 +107,9 @@ func (r *Room) Manage(action, value, password string, rules config.Values) (err 
 			s.Locked = !s.Locked
 		case "spectate":
 			s.Rules.Spectate = !s.Rules.Spectate
+			if !s.Rules.Spectate {
+				s.Devices = nil
+			}
 		case "access":
 			if value == "password" && len(hash) == 0 {
 				err = errors.New("请设置入房密码")
@@ -166,6 +171,9 @@ func (r *Room) Manage(action, value, password string, rules config.Values) (err 
 			}
 			next := fresh(rules)
 			next.Version = s.Version
+			if rules.Spectate {
+				next.Devices = s.Devices
+			}
 			if rules.Access == "password" {
 				next.Password = s.Password
 			}

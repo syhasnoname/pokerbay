@@ -136,7 +136,7 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 		r.freeze(store.ErrLedger)
 		return errors.New("筹码核对失败")
 	}
-	next.Saved = time.Now().UnixMilli()
+	next.Saved = max(r.s.Saved, time.Now().UnixMilli())
 	next.Version++
 	delta := map[int]int{}
 	for i, p := range next.Seats {
@@ -145,9 +145,19 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 		}
 	}
 	ended := next.Phase == Ended && r.s.Phase != Ended
-	if ended {
-		event = next.archive("正常散场", [engine.Seats]int{})
+	next.playback(ended)
+	frame := r.project(&next, -1, Identity{})
+	if ended && r.s.Phase == Result {
+		frame = r.project(&r.s, -1, Identity{})
+		frame.Version = next.Version
+		frame.Due = 0
 	}
+	frame.Now = next.Saved
+	logged := entry{Detail: event, Public: frame}
+	if ended {
+		logged.archive = next.archive("正常散场", [engine.Seats]int{})
+	}
+	event = logged
 	change := store.Change{Version: next.Version, Due: next.Due, Snapshot: next, Event: event, Delta: delta, Receipt: receipt}
 	if err := r.db.Save(change); err != nil {
 		r.pending = &change

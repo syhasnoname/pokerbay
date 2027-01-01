@@ -128,6 +128,7 @@ func (r *Room) Restore(b store.Image, expected int) (err error) {
 		s.Version++
 	}
 	s.finish()
+	s.Devices = nil
 	s.Hand = engine.Hand{Actor: -1, Dealer: -1}
 	s.Hole = [engine.Seats][2]engine.Card{}
 	s.Board = [5]engine.Card{}

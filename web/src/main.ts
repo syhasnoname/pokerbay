@@ -10,6 +10,7 @@ if (english) {
   document.querySelector("footer span:last-child")!.lastChild!.textContent =
     " · Use your invite link for private rooms"
 }
+import { watch } from "./watch"
 import { admin } from "./admin"
 import { enter } from "./game"
 const room = document.querySelector<HTMLElement>("#room")!
@@ -59,6 +60,8 @@ check.addEventListener("keydown", (event) => {
 check.addEventListener("click", checkConnection)
 const invite = new URLSearchParams(location.hash.slice(1)).get("join")
 if (location.hash === "#admin" || location.hash.startsWith("#admin=")) admin(location.hash.slice(7))
+else if (location.hash.startsWith("#screen=")) watch("link", { Value: location.hash.slice(8) })
+else if (["#screen", "#pair", "#viewer"].includes(location.hash)) watch(location.hash.slice(1))
 else if (invite) enter(invite)
 else void checkConnection()
 window.addEventListener("hashchange", () => location.reload())
