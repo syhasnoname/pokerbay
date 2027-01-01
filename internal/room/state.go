@@ -1,9 +1,8 @@
 package room
 
 import (
-	"crypto/rand"
 	"errors"
-	"math/big"
+
 	"time"
 
 	"pokerbay/internal/config"
@@ -20,6 +19,8 @@ const (
 )
 
 type member struct {
+	Joined, Played                                                 int64
+	Buys                                                           []int
 	Spoke                                                          int64
 	Status, Next, Pre                                              string
 	Paid, Rebuys, Hands, Timeouts, Offer, Request, Auto, PreAmount int
@@ -32,6 +33,11 @@ type member struct {
 }
 
 type state struct {
+	Prepared              *prepared
+	Proof                 *dealProof
+	Revealed              [engine.Seats]int
+	trace                 []Move
+	Players               [engine.Seats]SeatView
 	Devices               []device
 	Start                 int
 	Messages              []Message
@@ -106,19 +112,22 @@ func (s *state) deal(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	deck := engine.StandardDeck()
-	for i := len(deck) - 1; i > 0; i-- {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
-		if err != nil {
-			return err
-		}
-		deck[i], deck[n.Int64()] = deck[n.Int64()], deck[i]
+	if s.Prepared == nil {
+		return errors.New("missing pre-deal commitment")
 	}
+	deck := s.Prepared.Deck
+	s.Proof = &s.Prepared.Proof
+	s.Prepared = nil
 	s.Hand = h
+	s.Revealed = [engine.Seats]int{}
+	for i, m := range s.Seats {
+		s.Players[i] = SeatView{Name: m.Name, Avatar: m.Avatar, Stack: m.Stack}
+	}
 	for i, m := range s.Seats {
 		s.Dealt[i] = m.Key
 	}
 	s.Number++
+	s.note(-1, "deal", 0)
 	s.Phase = Playing
 	s.ShowAll = false
 	s.Payout = engine.Payout{}
@@ -196,6 +205,7 @@ func (s *state) settle(now time.Time) error {
 	}
 	s.Payout = payout
 	s.Phase = Result
+	s.note(-1, "settle", 0)
 	s.afterHand(now)
 	s.Due = now.Add(pause).UnixMilli()
 	return nil
@@ -227,6 +237,7 @@ func (s *state) tick(now time.Time) error {
 			if s.Hand.Legal().Call > 0 {
 				action = "fold"
 			}
+			s.note(s.Hand.Actor, action, 0)
 			if err := s.Hand.Act(s.Hand.Actor, action, 0); err != nil {
 				return err
 			}

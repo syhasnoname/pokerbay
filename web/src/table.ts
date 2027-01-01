@@ -13,6 +13,7 @@ interface Player {
   Bet: number
   Won: number
   Returned: number
+  Shown: number
   Rank: number
 }
 
@@ -102,6 +103,15 @@ function actions(v: View, area: HTMLElement, send: Send) {
     return
   }
   if (v.Phase === "result") {
+    if (mine.In && mine.Shown !== 3) {
+      for (const [mask, label] of [
+        [1, L("亮左", "Left")],
+        [2, L("亮右", "Right")],
+        [3, L("全亮", "Both")],
+      ] as const) {
+        if ((mine.Shown & mask) !== mask) area.append(button(label, () => send("show", mask)))
+      }
+    }
     const winners = v.Seats.filter((p) => p.Won)
     area.append(div("winners", winners.map((p) => p.Name + " +" + p.Won + " " + ranks()[p.Rank]).join("　")))
     return
@@ -524,10 +534,10 @@ export function table(send: Send, records?: (node: HTMLElement, tab: number) => 
                     ? String(p.Bet)
                     : ""
         if (role || tag) box.append(div("tag", [role, tag].filter(Boolean).join(" · ")))
-        if (p.In && !p.Folded) {
+        if (p.In && (!p.Folded || p.Cards)) {
           const pair = div("floating pair" + (i ? "" : " hero"))
           pair.id = "pair" + i
-          pair.append(card(p.Cards?.[0]), card(p.Cards?.[1]))
+          pair.append(card(p.Cards?.[0] || undefined), card(p.Cards?.[1] || undefined))
           players.append(pair)
         }
       }

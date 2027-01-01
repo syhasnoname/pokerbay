@@ -1,6 +1,6 @@
 import { L, english, explain } from "./locale"
 import { watch } from "./watch"
-import { download } from "./backups"
+import { showRecords, remember } from "./records"
 import { portrait } from "./art"
 import { table, type View } from "./table"
 
@@ -26,24 +26,40 @@ interface JoinReply {
 export function enter(invite: string) {
   const key = "pokerbay:" + invite
   const pendingKey = key + ":pending"
-  const token = localStorage.getItem(key) ?? randomID()
+  let token = localStorage.getItem(key) ?? randomID()
   const main = document.querySelector("main")!
   const banner = document.querySelector(".rui-well")!
   const heading = document.querySelector("h1")!
   heading.lastChild!.textContent = L("PokerBay · 加入牌桌", "PokerBay · Join")
   main.id = "entry"
-  const records = document.createElement("button")
-  records.type = "button"
-  records.className = "rui-btn"
-  records.textContent = "下载已封存的个人记录"
-  records.onclick = async () => {
-    const response = await fetch("/api/records", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ Token: token }),
-    })
-    if (response.ok) download(await response.blob(), "pokerbay-records.json")
-    else records.textContent = "未找到已封存的记录"
+  function archive() {
+    const proof = token
+    const records = document.createElement("section")
+    const open = document.createElement("button")
+    open.type = "button"
+    open.className = "rui-btn"
+    open.textContent = L("查看个人记录", "My records")
+    open.onclick = () => void showRecords(records, proof)
+    records.append(open)
+    return records
+  }
+  function finish() {
+    ui?.dispose()
+    main.id = "entry"
+    const panel = archive()
+    main.replaceChildren(L("场次已结束，请使用新的邀请链接。", "Session ended. Use a new invite."), panel)
+    void showRecords(panel, token)
+    if (invite === "public") {
+      const again = document.createElement("button")
+      again.className = "rui-btn"
+      again.textContent = L("申请新场次", "Join new session")
+      again.onclick = () => {
+        localStorage.setItem("pb-record-" + token.slice(0, 12), token)
+        localStorage.removeItem(key)
+        location.reload()
+      }
+      main.append(again)
+    }
   }
   const form = document.createElement("form")
   form.innerHTML = `
@@ -232,29 +248,29 @@ export function enter(invite: string) {
       } else if (message.Error) {
         socket.onclose = null
         socket.close()
-        main.append(records)
+        main.append(archive())
         localStorage.removeItem(pendingKey)
         if (ui) {
-          ui.dispose()
-          main.replaceChildren(L("原场次已结束", "Session ended"), records)
-        } else void refresh()
+          finish()
+        } else {
+          if (invite === "public") {
+            localStorage.setItem("pb-record-" + token.slice(0, 12), token)
+            localStorage.removeItem(key)
+            token = randomID()
+          }
+          void refresh()
+        }
       } else {
         if (message.Phase === "ended") {
-          ui?.dispose()
           socket.onclose = null
           socket.close()
           localStorage.removeItem(pendingKey)
-          main.id = "entry"
-          main.replaceChildren(
-            L("场次已结束，请使用新的邀请链接。", "Session ended. Use a new invite."),
-            records,
-          )
+          finish()
           return
         }
+        remember(token, message)
         view = message as View
-        ui ??= table(send, (node) => {
-          node.textContent = L("暂无已结束手牌", "No completed hands")
-        })
+        ui ??= table(send, (node, tab) => void showRecords(node, token, tab))
         if (pending && !view.Fault && (!online || retry)) {
           retry = false
           socket.send(pending)
@@ -272,6 +288,16 @@ export function enter(invite: string) {
       setTimeout(connect, delay)
       delay = Math.min(delay * 2, 5000)
     }
+  }
+  for (const k of Object.keys(localStorage).filter((k) => k.startsWith("pb-record-"))) {
+    const previous = localStorage.getItem(k)!
+    const panel = document.createElement("section")
+    const open = document.createElement("button")
+    open.className = "rui-btn"
+    open.textContent = L("查看往期记录", "Previous session")
+    open.onclick = () => void showRecords(panel, previous)
+    panel.append(open)
+    main.append(panel)
   }
   if (localStorage.getItem(key)) connect()
   else void refresh()

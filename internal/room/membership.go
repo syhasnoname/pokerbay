@@ -24,6 +24,7 @@ func fresh(rules config.Values) state {
 	return state{Session: rand.Text(), Rules: rules, Invite: rand.Text(), Phase: Lobby, Hand: engine.Hand{Dealer: -1, Actor: -1}}
 }
 func (s state) clone() state {
+	s.trace = nil
 	s.Devices = slices.Clone(s.Devices)
 	s.Messages = slices.Clone(s.Messages)
 	s.Guests = slices.Clone(s.Guests)
@@ -89,10 +90,12 @@ func (s *state) seat(m member, i, amount int, now time.Time) error {
 		if amount < s.Rules.Min || amount > s.Rules.Max {
 			return errors.New("带入超出范围")
 		}
+		m.Buys = []int{amount}
 		m.Paid = amount
 		m.Stack = amount
 		m.Bank = int64(s.Rules.Bank) * 1000
 	}
+	m.Joined = now.UnixMilli()
 	m.Ready = s.Number > 0
 	m.ReadyVersion = s.Version + 1
 	m.Status = ""
@@ -110,6 +113,10 @@ func (s *state) seat(m member, i, amount int, now time.Time) error {
 
 func (s *state) stand(i int, now time.Time) {
 	m := s.Seats[i]
+	if m.Joined > 0 {
+		m.Played += max(0, now.UnixMilli()-m.Joined)
+		m.Joined = 0
+	}
 	m.Next = ""
 	m.Pre = ""
 	m.Until = 0
@@ -225,6 +232,9 @@ func (r *Room) Disconnect(who Identity) {
 	})
 }
 func (r *Room) presence(id string, online bool) {
+	if r.s.Phase == Ended {
+		return
+	}
 	if r.recoverUntil > 0 || r.fault != "" {
 		r.notify()
 		return

@@ -26,6 +26,21 @@ func Register(mux *http.ServeMux, r *room.Room) {
 		}
 		json.NewEncoder(w).Encode(result)
 	})
+	mux.HandleFunc("POST /api/history", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		var q struct{ Token string }
+		if req.Header.Get("Content-Type") != "application/json" || json.NewDecoder(http.MaxBytesReader(w, req.Body, 1024)).Decode(&q) != nil {
+			http.Error(w, "invalid", 400)
+			return
+		}
+		data, e := r.History(q.Token)
+		if e != nil {
+			http.Error(w, "unavailable", 403)
+			return
+		}
+		json.NewEncoder(w).Encode(data)
+	})
 	mux.HandleFunc("POST /api/records", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		var q struct{ Token string }

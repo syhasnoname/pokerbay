@@ -62,6 +62,12 @@ func (s *state) action(i int, c Command, now time.Time) error {
 	m := &s.Seats[i]
 	playing := s.Phase == Playing && s.Hand.Players[i].In
 	switch c.Action {
+	case "show":
+		if s.Phase != Result || !s.Hand.Players[i].In || m.Key != s.Dealt[i] || c.Amount < 1 || c.Amount > 3 {
+			return engine.ErrAction
+		}
+		s.Revealed[i] |= c.Amount
+		s.note(i, "show", c.Amount)
 	case "rebuy":
 		return s.rebuy(i, c.Amount, now)
 	case "auto":
@@ -115,6 +121,7 @@ func (s *state) action(i int, c Command, now time.Time) error {
 		if err := s.Hand.Act(i, c.Action, c.Amount); err != nil {
 			return err
 		}
+		s.note(i, c.Action, c.Amount)
 		s.spend(i, now)
 		m.Timeouts = 0
 		return s.progress(now)
@@ -162,6 +169,7 @@ func (s *state) turn(now time.Time) error {
 		if action == "call" {
 			amount = call
 		}
+		s.note(i, action, amount)
 		if err := s.Hand.Act(i, action, amount); err != nil {
 			return err
 		}

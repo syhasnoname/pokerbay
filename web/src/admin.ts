@@ -277,7 +277,12 @@ export function admin(entry: string) {
         btn(r.Paused ? "继续" : "暂停", () => void run(r.Paused ? "resume" : "pause")),
         btn(r.Spectate ? "关闭观战" : "允许观战", () => void run("spectate")),
         btn("结束场次", () => {
-          if (confirm("确认结束本场？进行中的手牌会先结算。")) void run("end")
+          if (
+            confirm(
+              "确认结束本场？进行中的手牌会先结算。临时房间关闭后无法补下载，请在关闭服务前确认玩家已保存个人记录。",
+            )
+          )
+            void run("end")
         }),
       )
     const people = $("people")

@@ -6,6 +6,7 @@ import (
 )
 
 type SeatView struct {
+	Shown                             int
 	Name                              string
 	Avatar, Stack, Bet, Won, Returned int
 	In, Ready, Folded                 bool
@@ -14,6 +15,8 @@ type SeatView struct {
 }
 
 type View struct {
+	Begin                                                                int
+	Commitment, NextCommitment                                           []string
 	Chat                                                                 bool
 	Messages                                                             []Message
 	Status, Fault, Next, Pre                                             string
@@ -95,6 +98,13 @@ func (r *Room) project(s *state, seat int, who Identity) (v View) {
 			return
 		}
 	}
+	v.Begin = s.Start
+	if seat >= 0 && s.Prepared != nil {
+		v.NextCommitment = s.Prepared.Proof.Digests
+	}
+	if seat >= 0 && s.Proof != nil {
+		v.Commitment = s.Proof.Digests
+	}
 	v.Chat = s.Rules.Chat
 	v.Messages = s.Messages
 	table := s.Phase == Playing || s.Phase == Result
@@ -117,7 +127,11 @@ func (r *Room) project(s *state, seat int, who Identity) (v View) {
 	for i, m := range s.Seats[:s.Rules.Seats] {
 		p := h.Players[i]
 		player := SeatView{Name: m.Name, Avatar: m.Avatar, Stack: m.Stack, Ready: m.Ready}
-		if table && p.In && m.Key != "" && m.Key == s.Dealt[i] {
+		if s.Phase == Result && p.In && seat < 0 && m.Key != s.Dealt[i] {
+			player = s.Players[i]
+			player.Stack = p.Stack + s.Payout.Won[i] + s.Payout.Returned[i]
+		}
+		if table && p.In && (m.Key != "" && m.Key == s.Dealt[i] || s.Phase == Result && seat < 0 && player.Name != "") {
 			player.In = true
 			player.Folded = p.Folded
 			if s.Phase == Playing {
@@ -127,11 +141,22 @@ func (r *Room) project(s *state, seat int, who Identity) (v View) {
 			player.Won = s.Payout.Won[i]
 			player.Returned = s.Payout.Returned[i]
 			reveal := p.Live() && (s.ShowAll || (s.Phase == Result && h.LiveCount() > 1 && player.Won > 0))
-			if i == seat || reveal {
+			player.Shown = s.Revealed[i]
+			if reveal {
+				player.Shown = 3
+			}
+			if i == seat || player.Shown == 3 {
 				for _, c := range s.Hole[i] {
 					player.Cards = append(player.Cards, card(c))
 				}
 				player.Rank = s.Ranks[i]
+			} else if player.Shown != 0 {
+				player.Cards = make([]string, 2)
+				for j, c := range s.Hole[i] {
+					if player.Shown&(1<<j) != 0 {
+						player.Cards[j] = card(c)
+					}
+				}
 			}
 		}
 		v.Seats[i] = player

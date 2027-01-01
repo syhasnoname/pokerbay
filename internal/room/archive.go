@@ -11,19 +11,28 @@ import (
 )
 
 type Summary struct {
+	Buys                                []int
+	Duration                            int64
 	Name, Reason                        string
 	Hands, Stack, Paid, Refund, Version int
 }
-type archive struct{ Records map[string]Summary }
+type archive struct {
+	Begin   int
+	Records map[string]Summary
+}
 type Preview struct{ Settled, Unfinished, Version int }
 
 func (s *state) archive(reason string, refund [engine.Seats]int) archive {
-	a := archive{Records: map[string]Summary{}}
+	a := archive{Begin: s.Start, Records: map[string]Summary{}}
 	add := func(m member, n int) {
 		if m.Paid == 0 {
 			return
 		}
-		a.Records[m.Key] = Summary{m.Name, reason, m.Hands, m.Stack, m.Paid, n, s.Version}
+		duration := m.Played
+		if m.Joined > 0 {
+			duration += max(0, s.Saved-m.Joined)
+		}
+		a.Records[m.Key] = Summary{m.Buys, duration, m.Name, reason, m.Hands, m.Stack, m.Paid, n, s.Version}
 	}
 	for i, m := range s.Seats {
 		add(m, refund[i])

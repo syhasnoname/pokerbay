@@ -190,6 +190,7 @@ func (r *Room) Manage(action, value, password string, rules config.Values) (err 
 	return
 }
 func (m *member) credit(amount int) {
+	m.Buys = append(m.Buys[:len(m.Buys):len(m.Buys)], amount)
 	m.Paid += amount
 	m.Stack += amount
 	m.Rebuys++

@@ -145,6 +145,13 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 		}
 	}
 	ended := next.Phase == Ended && r.s.Phase != Ended
+	if (next.Phase == Countdown || next.Phase == Result) && next.Prepared == nil && !next.Last {
+		p, e := prepare(next.Number + 1)
+		if e != nil {
+			return e
+		}
+		next.Prepared = p
+	}
 	next.playback(ended)
 	frame := r.project(&next, -1, Identity{})
 	if ended && r.s.Phase == Result {
@@ -157,6 +164,7 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 	if ended {
 		logged.archive = next.archive("正常散场", [engine.Seats]int{})
 	}
+	next.journal(&logged, &r.s)
 	event = logged
 	change := store.Change{Version: next.Version, Due: next.Due, Snapshot: next, Event: event, Delta: delta, Receipt: receipt}
 	if err := r.db.Save(change); err != nil {
@@ -192,6 +200,10 @@ func (r *Room) advance(now time.Time) error {
 			return r.commit(next, "expire", nil)
 		}
 		return nil
+	}
+	if (next.Phase == Countdown || next.Phase == Result) && !next.Last && next.Prepared == nil {
+		next.Due = now.Add(5 * time.Second).UnixMilli()
+		return r.commit(next, "prepare", nil)
 	}
 	if err := next.tick(now); err != nil {
 		return err

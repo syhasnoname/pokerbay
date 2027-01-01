@@ -288,3 +288,72 @@ test("pair a read-only TV and revoke it", async (t) => {
   await tv.getByText(/观战已结束/).waitFor()
   assert.equal(await tv.locator("#stage").count(), 0)
 })
+
+test("single-card reveal, replay and offline evidence", { timeout: 30000 }, async (t) => {
+  const url = await startServer(t, "admin"),
+    browser = await chromium.launch({ executablePath: process.env.CHROME })
+  t.after(() => browser.close())
+  const page = () => browser.newPage({ locale: "zh-CN" })
+  const admin = await page(),
+    a = await page(),
+    b = await page()
+  for (const p of [a, b, admin]) p.setDefaultTimeout(8500)
+  await admin.goto(url.href)
+  await admin.locator("#invite[href]").waitFor()
+  const invite = await admin.locator("#invite").getAttribute("href")
+  for (const [i, p] of [a, b].entries()) {
+    await p.goto(invite)
+    await p.locator("[name=name]").fill(i ? '乙<"牌>' : "甲")
+    await p.getByRole("button", { name: /加入房间/ }).click()
+    await p.getByRole("button", { name: "准备", exact: true }).click()
+  }
+  await a.getByRole("button", { name: "弃牌", exact: true }).click()
+  await a.getByText("亮左").click()
+  await b.locator("#pair5 .card").first().waitFor()
+  await b.locator("#tools").getByText("牌谱").click()
+  await b.frameLocator("iframe").getByText("可见牌与承诺一致").waitFor()
+  admin.on("dialog", (d) => d.accept())
+  await admin.getByText("结束场次").click()
+  const file = b.waitForEvent("download")
+  await b.getByText("下载个人 HTML 记录").click()
+  const path = "test-results/record.html"
+  await (await file).saveAs(path)
+  const offline = await browser.newPage({ viewport: { width: 390, height: 844 }, offline: true })
+  offline.setDefaultTimeout(4500)
+  const network = []
+  offline.on("request", (r) => {
+    if (r.url().startsWith("http")) network.push(r.url())
+  })
+  await offline.goto("file://" + process.cwd() + "/" + path)
+  await offline.getByText("可见牌与承诺一致").waitFor()
+  const record = await offline.evaluate(() => JSON.parse(document.querySelector("#record").textContent))
+  assert.equal(record.Name, '乙<"牌>')
+  const h = record.Games[0]
+  assert.equal(Object.keys(h.Evidence).length, 3)
+  assert.equal(h.Steps.at(-1).Seats[0].Cards[1], "")
+  await offline.screenshot({ path: "test-results/offline.png" })
+  const visible = h.Steps.at(-1).Seats[0].Cards[0]
+  await offline.locator("#prev").click()
+  assert.ok(!(await offline.locator("#table").textContent()).includes(visible))
+  const results = await offline.evaluate(() => {
+    const h = JSON.parse(document.querySelector("#record").textContent).Games[0]
+    const check = window.verify
+    const first = check(h)
+    const wrong = structuredClone(h)
+    wrong.Steps[0].Seats[1].Cards[0] = "X"
+    const conflict = check(wrong)
+    const absent = check({ ...h, Commitment: null })
+    delete h.Evidence["0-0"]
+    const second = check(h)
+    h.Evidence["1-1"].Position++
+    const third = check(h)
+    h.Format = 999
+    return [first, second, third, check(h), conflict, absent]
+  })
+  assert.match(results[1], /无法验证/)
+  assert.match(results[2], /验证失败/)
+  assert.match(results[3], /无法验证/)
+  assert.match(results[4], /验证失败/)
+  assert.match(results[5], /无法验证/)
+  assert.deepEqual(network, [])
+})

@@ -5,7 +5,12 @@ import (
 	"slices"
 )
 
+type Layer struct {
+	Amount int
+	Shares [Seats]int
+}
 type Payout struct {
+	Layers        []Layer
 	Won, Returned [Seats]int
 }
 
@@ -53,12 +58,16 @@ func (h *Hand) Divide(ranks [Seats]HandRank) (Payout, error) {
 		if len(winners) == 0 {
 			return Payout{}, errors.New("no eligible winner")
 		}
+		layer := Layer{Amount: amount}
 		for j, i := range winners {
+			before := out.Won[i]
 			out.Won[i] += amount / len(winners)
 			if j < amount%len(winners) {
 				out.Won[i]++
 			}
+			layer.Shares[i] = out.Won[i] - before
 		}
+		out.Layers = append(out.Layers, layer)
 	}
 	return out, nil
 }

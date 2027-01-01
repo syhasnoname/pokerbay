@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"golang.org/x/crypto/bcrypt"
+	"pokerbay/internal/engine"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +13,9 @@ import (
 // Only Public leaves the room for an audience. The device and playback
 // clocks are durable, and a client cannot select its own role or cutoff.
 type entry struct {
+	Deal   *dealRecord    `json:",omitempty"`
+	Moves  []Move         `json:",omitempty"`
+	Layers []engine.Layer `json:",omitempty"`
 	archive
 	Detail any
 	Public View

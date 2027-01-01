@@ -1,0 +1,89 @@
+body {
+  margin: 0;
+  background: var(--rui-desk);
+  font: 14px/1.45 var(--rui-font);
+}
+main {
+  max-width: 720px;
+  margin: auto;
+  padding: 5px;
+}
+header {
+  background: var(--rui-title-bg);
+  color: white;
+  padding: 5px;
+  font-weight: bold;
+}
+#summary,
+#note,
+#move,
+#proof,
+#pots {
+  text-align: center;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+nav {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+}
+#surface {
+  position: relative;
+  height: clamp(300px, 58vh, 540px);
+  margin: 6px 0;
+  background: #00665c;
+  color: white;
+  box-shadow: var(--rui-inset);
+}
+#table > div {
+  width: 22%;
+  max-width: 128px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  box-shadow: 1px 2px black;
+  line-height: 1.28;
+  background: #10263a;
+  text-align: center;
+  padding: 2px;
+  font-size: clamp(11px, 3vw, 15px);
+}
+#table > div > div {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hero {
+  outline: 2px solid gold;
+}
+b {
+  background: white;
+  color: navy;
+  display: block;
+}
+#board {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44%;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  white-space: pre-line;
+  font-weight: bold;
+}
+#proof {
+  color: navy;
+  font-weight: bold;
+}
+#note {
+  font-size: 12px;
+}
+#surface:before {
+  content: "";
+  position: absolute;
+  inset: 9% 10%;
+  border-radius: 50%;
+  border: 6px ridge #cd9858;
+  background: #005244;
+}
