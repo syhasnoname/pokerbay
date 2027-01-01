@@ -157,3 +157,43 @@ func TestCountdownAndFold(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestSixReadyFromSameView(t *testing.T) {
+	r, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for i := range Size {
+		if _, err = r.Join(join(r, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, _ := r.View(0)
+	for i := range Size {
+		if ack := r.Apply(i, Command{"ready", v.Version, 0, "ready", 0}); ack.Error != "" {
+			t.Fatal(ack)
+		}
+	}
+	if ack := r.Apply(0, Command{"old", v.Version, 0, "cancel", 0}); ack.Error == "" {
+		t.Fatal("accepted stale cancellation")
+	}
+	act(t, r, 0, "cancel", 0)
+	v, _ = r.View(0)
+	if v.Phase != Lobby || v.Due != 0 {
+		t.Fatal(v)
+	}
+	act(t, r, 0, "ready", 0)
+	tick(t, r)
+	for i := range Size {
+		v, _ = r.View(i)
+		if v.Hand != 1 || v.Actor != 3 || len(v.Seats[i].Cards) != 2 {
+			t.Fatal(v)
+		}
+		for j, p := range v.Seats {
+			if i != j && p.Cards != nil {
+				t.Fatal("exposed private cards")
+			}
+		}
+	}
+}

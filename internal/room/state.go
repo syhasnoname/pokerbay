@@ -22,6 +22,7 @@ type member struct {
 	Name, Key     string
 	Avatar, Stack int
 	Ready         bool
+	ReadyVersion  int
 }
 
 type state struct {

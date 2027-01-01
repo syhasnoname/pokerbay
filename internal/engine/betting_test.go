@@ -70,3 +70,26 @@ func TestA13(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestTenSeatsShortStacks(t *testing.T) {
+	h, err := Deal([Seats]int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 2; i < Seats; i++ {
+		if h.Actor != i || h.Act(i, "call", min(i+1, 9)) != nil {
+			t.Fatal(h)
+		}
+	}
+	if h.Actor != -1 {
+		t.Fatal(h)
+	}
+	var ranks [Seats]HandRank
+	for i := range ranks {
+		ranks[i].Tiebreak[0] = Rank(14 - i)
+	}
+	p, err := h.Divide(ranks)
+	if err != nil || p.Won != [Seats]int{10, 9, 8, 7, 6, 5, 4, 3, 2, 0} || p.Returned[9] != 0 || h.Players[9].Stack != 1 {
+		t.Fatal(p, err)
+	}
+}

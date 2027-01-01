@@ -175,7 +175,7 @@ func (r *Room) Join(j Join) (seat int, err error) {
 			err = errors.New("没有可用座位，请重新选择")
 			return
 		}
-		s.Seats[seat] = member{Name: j.Name, Key: key(j.Token), Avatar: j.Avatar, Stack: buyIn, Ready: s.Number > 0}
+		s.Seats[seat] = member{Name: j.Name, Key: key(j.Token), Avatar: j.Avatar, Stack: buyIn, Ready: s.Number > 0, ReadyVersion: s.Version + 1}
 		s.wait(time.Now())
 		err = r.commit(s, struct {
 			Join int
@@ -224,14 +224,22 @@ func (r *Room) apply(seat int, c Command) (int, error) {
 		return 0, err
 	}
 	s := r.s
-	if c.Hand != s.Number || c.Version != s.Version {
+	// Other seats can ready concurrently against the same lobby snapshot.
+	// Never allow an old cancellation to override a later choice at this seat.
+	ready := c.Action == "ready" || c.Action == "cancel"
+	minVersion := s.Version
+	if ready {
+		minVersion = s.Seats[seat].ReadyVersion
+	}
+	if c.Hand != s.Number || c.Version < minVersion || c.Version > s.Version {
 		return 0, errors.New("牌桌已更新，请确认后再行动")
 	}
-	if c.Action == "ready" || c.Action == "cancel" {
-		if (s.Phase != Lobby && s.Phase != Countdown) || c.Amount != 0 || s.Seats[seat].Stack == 0 {
+	if ready {
+		if s.Number != 0 || (s.Phase != Lobby && s.Phase != Countdown) || c.Amount != 0 || s.Seats[seat].Stack == 0 {
 			return 0, engine.ErrAction
 		}
 		s.Seats[seat].Ready = c.Action == "ready"
+		s.Seats[seat].ReadyVersion = s.Version + 1
 		s.wait(now)
 	} else {
 		if s.Phase != Playing {
