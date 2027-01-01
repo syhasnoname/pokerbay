@@ -9,16 +9,24 @@ test("desktop and touch entry load with all external requests blocked", async (t
   t.after(() => browser.close())
   const errors = []
 
-  const sizes = [[1280, 800], [768, 1024], [390, 844], [844, 390], [320, 568], [568, 320], [480, 320]]
+  const sizes = [
+    [1280, 800],
+    [768, 1024],
+    [390, 844],
+    [844, 390],
+    [320, 568],
+    [568, 320],
+    [480, 320],
+  ]
   for (const [width, height] of sizes) {
     const mobile = width < 1024
     const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
     page.setDefaultTimeout(5000)
-    page.on("pageerror", error => errors.push(error.message))
-    page.on("response", response => {
+    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("response", (response) => {
       if (!response.ok()) errors.push(response.url())
     })
-    await page.route("**/*", route => {
+    await page.route("**/*", (route) => {
       const request = route.request().url()
       if (new URL(request).origin === url.origin) return route.continue()
       errors.push(request)
@@ -34,16 +42,20 @@ test("desktop and touch entry load with all external requests blocked", async (t
     const fits = await page.evaluate((expectedWidth) => {
       const root = document.documentElement
       const target = document.querySelector("button").getBoundingClientRect()
-      return visualViewport.width === expectedWidth && root.scrollWidth <= expectedWidth &&
+      return (
+        visualViewport.width === expectedWidth &&
+        root.scrollWidth <= expectedWidth &&
         root.scrollHeight <= visualViewport.height &&
-        target.height >= 44 && target.width >= 44 &&
-        [...document.images].every(img => img.complete && img.naturalWidth > 0)
+        target.height >= 44 &&
+        target.width >= 44 &&
+        [...document.images].every((img) => img.complete && img.naturalWidth > 0)
+      )
     }, width)
     assert.ok(fits, size)
 
     // A failed probe must clear the last result and allow another attempt.
-    const probe = () => mobile ? button.tap() : button.press("Enter")
-    await page.route("**/api/room", route => route.abort(), { times: 1 })
+    const probe = () => (mobile ? button.tap() : button.press("Enter"))
+    await page.route("**/api/room", (route) => route.abort(), { times: 1 })
     await probe()
     await page.getByText("连接失败，请重试").waitFor()
     assert.equal(await page.locator("#room").innerText(), "—")
@@ -51,5 +63,110 @@ test("desktop and touch entry load with all external requests blocked", async (t
     await page.getByText("连接正常").waitFor()
     await page.close()
   }
+  assert.deepEqual(errors, [])
+})
+
+test("two private seats, lost call receipt, showdown and next deal", { timeout: 45000 }, async (t) => {
+  const url = await startServer(t, true)
+  const browser = await chromium.launch({ executablePath: process.env.CHROME })
+  t.after(() => browser.close())
+  const errors = []
+  const desk = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  const calls = []
+  const snapshots = []
+  let dropped = false
+  await desk.routeWebSocket("**/ws", (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      const data = JSON.parse(message)
+      if (data.Action === "call") calls.push(data)
+      server.send(message)
+    })
+    server.onMessage((message) => {
+      const data = JSON.parse(message)
+      if (data.Seats) snapshots.push(data)
+      if (!dropped && data.ID && data.ID === calls[0]?.ID && !data.Error) {
+        dropped = true
+        socket.close()
+        return
+      }
+      socket.send(message)
+    })
+  })
+  for (const [i, page] of [desk, phone].entries()) {
+    page.setDefaultTimeout(9000)
+    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text())
+    })
+    await page.goto(url.href)
+    await page.locator("input[name=name]").fill(i ? "水手" : "小船")
+    await page
+      .locator("#avatars label")
+      .nth(i + 1)
+      .click()
+    if (i) await page.screenshot({ path: "test-results/invite.png" })
+    await page.getByRole("button", { name: /加入房间/ }).click()
+    await page.getByRole("button", { name: "准备", exact: true }).click()
+    await page.getByRole("button", { name: "取消准备" }).waitFor()
+  }
+  const click = (page, label) => page.getByRole("button", { name: label, exact: true }).click()
+  await desk.locator("#call").waitFor()
+  await desk.screenshot({ path: "test-results/game-desktop.png" })
+  await phone.screenshot({ path: "test-results/game-mobile.png" })
+  assert.equal(await desk.locator("#pair0 .card").count(), 2)
+  assert.equal(await phone.locator("#pair5 [aria-label=背面]").count(), 2)
+  await click(desk, "3BB")
+  assert.equal(await desk.locator("#raise").textContent(), "加注到 30")
+  await desk.getByLabel("本轮总额").fill("18")
+  assert.ok(await desk.locator("#raise").isDisabled())
+  await click(desk, "跟注 5")
+  await desk.waitForFunction(
+    () =>
+      document.querySelector("#balance")?.textContent === "筹码 990" &&
+      !Object.keys(localStorage).some((key) => key.endsWith(":pending")),
+  )
+  assert.equal(dropped, true)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[0], calls[1])
+  assert.equal(snapshots.at(-1).Pot, 20)
+  assert.ok(
+    snapshots.filter((v) => v.Phase === "playing").every((v) => !v.Seats[1].Cards && !v.Hole && !v.Invite),
+  )
+  await click(phone, "过牌")
+  await phone.getByText("第 1 手 · 翻牌").waitFor()
+  await click(phone, "1/2")
+  await phone.setViewportSize({ width: 844, height: 390 })
+  assert.equal(await phone.locator("#raise").textContent(), "下注 10")
+  await phone.screenshot({ path: "test-results/game-landscape.png" })
+  await click(phone, "下注 10")
+  await click(desk, "跟注 10")
+  await phone.setViewportSize({ width: 390, height: 844 })
+  for (const street of ["转牌", "河牌"]) {
+    await phone.getByText("第 1 手 · " + street).waitFor()
+    await click(phone, "过牌")
+    await click(desk, "过牌")
+  }
+  for (const page of [desk, phone]) {
+    await page.getByText("第 1 手 · 结算").waitFor()
+    const stacks = await page.locator(".stack").allTextContents()
+    assert.equal(
+      stacks.reduce((sum, n) => sum + Number(n), 0),
+      2000,
+    )
+    assert.equal(await page.locator("#board [role=img]").count(), 5)
+    assert.equal(await page.locator("#pot").innerText(), "已分配 40")
+  }
+  await phone.screenshot({ path: "test-results/showdown.png" })
+  await phone.getByText("第 2 手 · 翻牌前").waitFor()
+  await phone.getByRole("button", { name: "跟注 5" }).waitFor()
+  await desk.reload()
+  await desk.getByText("第 2 手 · 翻牌前").waitFor()
+  assert.equal(await desk.locator("#seat0").getAttribute("data-seat"), "1")
   assert.deepEqual(errors, [])
 })

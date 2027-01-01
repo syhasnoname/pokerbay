@@ -1,3 +1,4 @@
+import { enter } from "./game"
 const room = document.querySelector<HTMLElement>("#room")!
 const address = document.querySelector<HTMLElement>("#address")!
 const indicator = document.querySelector<HTMLElement>("#status")!
@@ -38,4 +39,7 @@ check.addEventListener("keydown", (event) => {
   }
 })
 check.addEventListener("click", checkConnection)
-void checkConnection()
+const invite = new URLSearchParams(location.hash.slice(1)).get("join")
+if (invite) enter(invite)
+else void checkConnection()
+window.addEventListener("hashchange", () => location.reload())

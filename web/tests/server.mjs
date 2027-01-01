@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { createInterface } from "node:readline"
 
 // Start only the shipped file, without a source tree, asset directory or Node on PATH.
-export async function startServer(t) {
+export async function startServer(t, invited = false) {
   const dir = await mkdtemp(join(tmpdir(), "pokerbay-"))
   const name = process.platform === "win32" ? "pokerbay.exe" : "pokerbay"
   const binary = join(dir, name)
@@ -22,7 +22,14 @@ export async function startServer(t) {
     await rm(dir, { recursive: true, force: true })
   })
   const lines = createInterface({ input: child.stdout })
+  const invitation = new Promise((resolve) => {
+    lines.on("line", (line) => {
+      if (line.includes("/#join=")) resolve(new URL(line.split(" ").at(-1)))
+    })
+    child.once("exit", () => resolve(null))
+  })
   const [line] = await once(lines, "line", { signal: AbortSignal.timeout(5000) })
   assert.match(line, /http:\/\/127\.0\.0\.1:\d+\/$/)
+  if (invited) return invitation
   return new URL(line.split(" ").at(-1))
 }
