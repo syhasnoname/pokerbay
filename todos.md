@@ -10,9 +10,9 @@
 2. [x] 实现标准牌组、最佳五张比较及平局测试 #engine ~medium [[plans/03-architecture/overview]]
 3. [x] 实现盲注、合法动作、四轮下注和双人庄位顺序，覆盖短码全下 #engine ~large [[plans/03-architecture/overview]]
 4. [x] 实现未跟注退回、主池和边池分配，验证 A13 余筹样例 #engine ~medium [[plans/03-architecture/overview]]
-5. [ ] 实现房间串行队列、就座、全员准备和逐手推进 #room ~large [[plans/03-architecture/overview]]
-6. [ ] 接入本地 SQLite，快照、操作回执、账目和定时任务同事务提交，验证重复操作只生效一次 #store ~large [[plans/03-architecture/overview]]
-7. [ ] 实现匿名入房、场次邀请、重连凭据及 WebSocket 个人视图，验证他人底牌不出服务器 #access ~large [[plans/03-architecture/overview]]
+5. [x] 实现房间串行队列、就座、全员准备和逐手推进 #room ~large [[plans/03-architecture/overview]]
+6. [x] 接入本地 SQLite，快照、操作回执、账目和定时任务同事务提交，验证重复操作只生效一次 #store ~large [[plans/03-architecture/overview]]
+7. [x] 实现匿名入房、场次邀请、重连凭据及 WebSocket 个人视图，验证他人底牌不出服务器 #access ~large [[plans/03-architecture/overview]]
 8. [ ] 按 docs/INTERACTION.md 将 Teal98 牌桌与昵称头像入口迁入 TypeScript，接入真实行动与回执 #client ~large [[plans/03-architecture/overview]]
 9. [ ] 验证两台浏览器扫码或链接加入，完成下注、摊牌、结算与下一手，核对余额和断线重发 #e2e ~medium [[plans/03-architecture/overview]]
 
