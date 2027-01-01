@@ -1,0 +1,78 @@
+# Pokerbay V1.0 服务器配置示例（设计稿，服务端解析器尚未实现）
+# 零配置启动无需文件。自动加载时，将此示例复制为可执行文件同目录的 pokerbay.toml。
+# 也可显式指定，例如 pokerbay --config /srv/pokerbay/room.toml，此时只读指定文件。
+# 自动查找未命中可继续启动。显式路径不存在、文件不可读或配置错误时停止启动。
+# 只保留要覆盖的项。优先级由高到低为命令行参数、本次加载的 TOML 文件、后台保存值、出厂默认值。
+# 即使填入的值与出厂默认值相同，也会覆盖后台设置。删除该项可恢复下层设置。
+
+[server]
+name = "PokerBay"       # 房间名称
+port = 8080             # 服务端口
+# 省略 data_dir 时，原生程序使用可执行文件旁的 data/。
+# 命令行 --data-dir 优先于此项。目录不可写或被其他实例占用时停止启动。
+# Docker 示例：把独立数据卷挂载到 /data，再启用下一行。
+# data_dir = "/data"
+
+[room]
+mode = "temporary"      # temporary 临时房间，persistent 持久化房间
+management = "auto"     # auto 自动管理，manual 人工管理
+access = "invite"       # invite 场次邀请，public 公开，password 密码，approval 审批
+chat_enabled = true     # 房间公共聊天
+# 玩家以昵称和头像匿名加入。入房密码与管理员凭据分开管理，示例不含真实凭据。
+
+# 持久化房间备份示例。按需取消注释，保留注释时可由后台调整。
+# [backup]
+# 省略 directory 时使用实际数据目录下的 backups/。独立卷挂载示例见下一行。
+# directory = "/backups"
+# interval_minutes = 60
+# skip_unchanged = true
+# keep_hourly = 24
+# keep_daily = 7
+# keep_weekly = 4
+# keep_session_end = 10
+# keep_pre_upgrade = 3
+# 散场、升级前备份各自独立管理，手动备份默认不自动删除。
+
+[spectating]
+enabled = true          # 关闭后普通观众和公共大屏均停止展示
+delay_seconds = 0       # 普通观众，0 表示实时
+display_delay_seconds = 0  # 公共大屏独立设置，例如 15 表示延迟 15 秒
+# 大屏链接和配对码只可使用一次，分别在 10 分钟和 5 分钟后过期。
+# 已授权设备默认仅本场有效，管理者可另选长期有效。
+
+[table]
+seats = 6               # 2 至 10 个座位。至少两人入座且全员准备才开始首手。
+small_blind = 5
+big_blind = 10
+initial_chips = 1000    # 默认带入的虚拟筹码
+min_buy_in = 400        # 最低带入
+max_buy_in = 2000       # 最高带入
+# 同场重新入座时恢复原有余额，不按带入上限截断。
+
+[rebuy]
+enabled = true
+limit = -1              # 建议用 -1 表示不限次数，正整数表示每人每场的次数上限
+approval_required = false  # 为 true 时需要房主或管理员批准
+# 自动补充由玩家自行选择，默认关闭。自动盖牌默认开启。
+
+[timing]
+action_timer_enabled = true   # 关闭后在线思考不限时，断线等待仍生效
+action_seconds = 30           # 每次行动的基础时间
+disconnect_seconds = 30       # 每次轮到玩家行动只发放一次断线等待额度
+sit_out_after_timeouts = 2    # 连续超时达到此次数后自动暂离
+seat_offer_seconds = 30       # 候补入座确认时限，超时自动出队
+warning_seconds = 5           # 行动倒计时最后几秒播放提醒音
+# 断线或暂离保座固定 10 分钟，与候补确认时限相互独立。
+
+[time_bank]
+initial_seconds = 60
+max_seconds = 60
+refill_every_hands = 10       # 按本人实际获发底牌的手数计
+refill_seconds = 10           # 达到间隔后在该手结算时恢复，不超过上限
+
+# 以下为已确认的牌局节奏和客户端默认行为，未列作服务器可调参数。
+# 故障重连缓冲最长 30 秒，包含恢复前统一倒计时 3 秒。
+# 首手开局倒计时 5 秒，普通结算展示 3 秒，摊牌结算展示 5 秒。
+# 全下后公共牌发牌间隔 1 秒。
+# 界面语言自动检测，使用 BevelBay Teal98 和像素美术。
+# 无背景音乐，默认开启游戏音效与动画。

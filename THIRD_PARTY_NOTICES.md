@@ -21,3 +21,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## BevelBay
+
+[Pokerbay's offline table study](docs/pokerbay.html) includes BevelBay 1.2.0 Teal98 theme and menu assets, copyright (c) 2026 BevelBay contributors. The full MIT license and attribution are embedded at the top of that file.
