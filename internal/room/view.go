@@ -69,7 +69,9 @@ func (r *Room) view(seat int, who Identity) (v View, changed <-chan struct{}) {
 			v.Away = m.Away
 			v.Next = m.Next
 			v.Pre = m.Pre
-			v.Bank = m.Bank
+			if s.Rules.Timer {
+				v.Bank = m.Bank
+			}
 			v.Request = m.Request
 			v.Auto = m.Auto > 0
 			v.Rebuy = s.Rules.Rebuy && (s.Rules.Limit < 0 || m.Rebuys < s.Rules.Limit)

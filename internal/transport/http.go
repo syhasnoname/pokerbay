@@ -11,6 +11,22 @@ import (
 )
 
 func Register(mux *http.ServeMux, r *room.Room) {
+	mux.HandleFunc("POST /api/records", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		var q struct{ Token string }
+		if req.Header.Get("Content-Type") != "application/json" || json.NewDecoder(http.MaxBytesReader(w, req.Body, 1024)).Decode(&q) != nil {
+			http.Error(w, "invalid", 400)
+			return
+		}
+		data, err := r.Record(q.Token)
+		if err != nil {
+			http.Error(w, "未找到已封存的个人记录", 403)
+			return
+		}
+		w.Header().Set("Content-Disposition", "attachment; filename=pokerbay-records.json")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(data)
+	})
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")

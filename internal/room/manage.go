@@ -194,9 +194,16 @@ func (m *member) credit(amount int) {
 func (r *Room) Manager(id string, online bool) {
 	r.sync(func() {
 		if online {
+			first := len(r.managers) == 0
 			r.managers[id] = time.Now().Add(12 * time.Second)
+			if first && r.s.Rules.Management == "manual" {
+				r.notify()
+			}
 		} else {
 			delete(r.managers, id)
+			if len(r.managers) == 0 && r.s.Rules.Management == "manual" {
+				r.notify()
+			}
 		}
 	})
 }

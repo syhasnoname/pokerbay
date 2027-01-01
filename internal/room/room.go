@@ -17,6 +17,7 @@ import (
 )
 
 type Room struct {
+	onEnd                               func(store.Image)
 	managers                            map[string]time.Time
 	frozenAt                            int64
 	synced                              map[string]bool
@@ -70,6 +71,8 @@ func OpenWith(path string, rules config.Values) (*Room, error) {
 		for i, m := range r.s.Seats {
 			if m.Name != "" {
 				r.s.Seats[i].Paid = r.s.Rules.Initial
+				r.s.Seats[i].Bank = int64(r.s.Rules.Bank) * 1000
+				r.s.Dealt[i] = m.Key
 			}
 		}
 	}
@@ -140,6 +143,10 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 			delta[i] = diff
 		}
 	}
+	ended := next.Phase == Ended && r.s.Phase != Ended
+	if ended {
+		event = next.archive("正常散场", [engine.Seats]int{})
+	}
 	change := store.Change{Version: next.Version, Due: next.Due, Snapshot: next, Event: event, Delta: delta, Receipt: receipt}
 	if err := r.db.Save(change); err != nil {
 		r.pending = &change
@@ -148,6 +155,11 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 	}
 	r.frozenAt = next.Saved
 	r.publish(next)
+	if ended && r.onEnd != nil {
+		if image, e := r.db.Image(); e == nil {
+			r.onEnd(image)
+		}
+	}
 	return nil
 }
 func (r *Room) publish(next state) {
@@ -198,6 +210,7 @@ type Command struct {
 	Amount        int
 }
 type Ack struct {
+	Pending bool
 	ID      string
 	Version int
 	Error   string
@@ -218,6 +231,7 @@ func (r *Room) perform(seat int, who Identity, c Command) Ack {
 		version, err := r.apply(seat, who.id, c)
 		if err != nil {
 			ack.Error = err.Error()
+			ack.Pending = r.fault != ""
 		} else {
 			ack.Version = version
 		}
@@ -235,6 +249,10 @@ func (r *Room) apply(seat int, id string, c Command) (int, error) {
 	data, _ := json.Marshal(c)
 	rec := store.Receipt{Player: r.s.Session + ":" + id, Op: c.ID, Request: data}
 	if v, err := r.db.Lookup(rec); v > 0 || err != nil {
+		if err != nil && !errors.Is(err, store.ErrConflict) {
+			r.freeze(err)
+			return 0, ErrStorage
+		}
 		return v, err
 	}
 	if r.s.Phase == Ended || r.s.Pause > 0 || r.fault != "" || r.recoverUntil > 0 {

@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"pokerbay/internal/backup"
 	"pokerbay/internal/config"
 	"pokerbay/internal/room"
+	"pokerbay/internal/store"
 	"pokerbay/internal/transport"
 	"runtime"
 	"strconv"
@@ -51,16 +53,46 @@ func serve(opts *config.Options) error {
 		return err
 	}
 	defer listener.Close()
+	marker := opts.DB() + ".active"
+	if _, err := os.Stat(marker); err == nil {
+		if file, e := os.Stat(opts.DB()); e != nil || file.Size() == 0 {
+			return fmt.Errorf("原数据库不可用，停止启动，请检查存储 %s", opts.DB())
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	var vault *backup.Vault
+	if opts.Mode == "persistent" {
+		vault, err = backup.Open(opts.Values)
+		if err != nil {
+			return err
+		}
+		err = store.BeforeUpgrade(opts.DB(), func(b store.Image) error {
+			if _, err := room.Inspect(b); err != nil {
+				return err
+			}
+			_, err := vault.Save(backup.Upgrade, b, time.Now())
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("升级前检查未通过，保留原库: %w", err)
+		}
+	}
 	game, err := room.OpenWith(opts.DB(), opts.Values)
 	if err != nil {
 		return err
 	}
+	if err := config.Write(marker, []byte("PokerBay room v2\n")); err != nil {
+		game.Close()
+		return err
+	}
 	mux := http.NewServeMux()
 	transport.Register(mux, game)
-	_, entry, err := transport.Management(mux, game, opts)
+	admin, entry, err := transport.Management(mux, game, opts)
 	if err != nil {
 		return err
 	}
+	stopBackups := admin.Backups(vault)
 	mux.Handle("/", handler(opts.Name))
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	bound := listener.Addr().(*net.TCPAddr)
@@ -68,10 +100,19 @@ func serve(opts *config.Options) error {
 	if bound.IP.IsUnspecified() {
 		addr = net.JoinHostPort("localhost", strconv.Itoa(bound.Port))
 	}
-	fmt.Printf("%s 房间入口 http://%s/\n", opts.Name, addr)
-	invite := func(host string) { fmt.Printf("邀请链接 http://%s/#join=%s\n", host, game.Invite()) }
+	scheme := "http://"
+	cert, key := os.Getenv("POKERBAY_TLS_CERT"), os.Getenv("POKERBAY_TLS_KEY")
+	if cert != "" || key != "" {
+		scheme = "https://"
+	}
+	fmt.Printf("%s 房间入口 %s%s/\n", opts.Name, scheme, addr)
+	invite := func(host string) {
+		if game.Invite() != "" {
+			fmt.Printf("邀请链接 %s%s/#join=%s\n", scheme, host, game.Invite())
+		}
+	}
 	invite(addr)
-	adminURL := "http://" + addr + "/#admin=" + entry
+	adminURL := scheme + addr + "/#admin=" + entry
 	fmt.Println("一次性管理入口", adminURL)
 	if opts.OpenBrowser || (runtime.GOOS == "windows" && len(os.Args) == 1) {
 		command := exec.Command("xdg-open", adminURL)
@@ -91,14 +132,19 @@ func serve(opts *config.Options) error {
 			if network, ok := a.(*net.IPNet); ok && network.IP.To4() != nil && network.IP.IsPrivate() {
 				lan := net.JoinHostPort(network.IP.String(), strconv.Itoa(bound.Port))
 				invite(lan)
-				fmt.Println("局域网管理入口", "http://"+lan+"/#admin="+entry)
+				fmt.Println("局域网管理入口", scheme+lan+"/#admin="+entry)
 			}
 		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() { <-ctx.Done(); server.Close() }()
-	err = server.Serve(listener)
+	if scheme == "https://" {
+		err = server.ServeTLS(listener, cert, key)
+	} else {
+		err = server.Serve(listener)
+	}
+	stopBackups()
 	if err != http.ErrServerClosed {
 		return err
 	}
@@ -106,6 +152,9 @@ func serve(opts *config.Options) error {
 		return err
 	}
 	if opts.Mode == "temporary" {
+		if err := os.Remove(marker); err != nil {
+			return err
+		}
 		for _, suffix := range []string{"", "-wal", "-shm"} {
 			if err := os.Remove(opts.DB() + suffix); err != nil && !os.IsNotExist(err) {
 				return err

@@ -34,6 +34,11 @@ with tempfile.TemporaryDirectory() as root:
         stop(proc)
         assert (again == first) == (mode == 'persistent')
     assert not list(Path(root).glob("temporary.db*"))
+    db = Path(root) / 'room.db'
+    db.rename(Path(root) / "detached.db")
+    missing = subprocess.run(["bin/pokerbay","--port","0","--mode","persistent","--data-dir",root],
+                             capture_output=True,timeout=5)
+    assert missing.returncode != 0 and not db.exists()
 
 # On Linux, terminate only the worker and observe the supervisor's replacement.
 if Path("/proc/self").exists():

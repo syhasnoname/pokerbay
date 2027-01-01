@@ -1,9 +1,11 @@
 package room
 
 import (
+	"os"
 	"path/filepath"
 	"pokerbay/internal/config"
 	"pokerbay/internal/store"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -68,5 +70,74 @@ func TestFaultFreeze(t *testing.T) {
 	}
 	if r.Info().RecoverUntil == 0 {
 		t.Fatal("missing recovery")
+	}
+}
+
+func TestMissingVolumeRetriesOriginalReceipt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows locks open SQLite files")
+	}
+	file := filepath.Join(t.TempDir(), "room.db")
+	r, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	ready(t, r)
+	v, _ := r.View(0)
+	cmd := Command{"original-call", v.Version, v.Hand, "call", 5}
+	// Temporarily remove the path without closing the underlying SQLite handle.
+	r.sync(func() { r.nowTick = time.Now().Add(time.Minute).UnixMilli() })
+	if err = os.Rename(file, file+".away"); err != nil {
+		t.Fatal(err)
+	}
+	ack := r.Apply(0, cmd)
+	if !ack.Pending || r.Info().Fault == "" {
+		t.Fatal(ack)
+	}
+	if _, err = os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("database was replaced")
+	}
+	if err = os.Rename(file+".away", file); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Recheck(); err != nil {
+		t.Fatal(err)
+	}
+	if ack = r.Apply(0, cmd); ack.Error != "" || ack.Version != v.Version+1 {
+		t.Fatal(ack)
+	}
+	x, _ := r.View(0)
+	if x.Stack != 990 || x.Pot != 20 {
+		t.Fatal(x.Stack, x.Pot)
+	}
+}
+
+func TestNewRulesOnlyAfterNewSession(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "room.db")
+	r, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	cfg := config.Defaults()
+	cfg.Small = 20
+	cfg.Big = 40
+	r, err = OpenWith(file, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if r.Info().Big != 10 {
+		t.Fatal("overrode live blind")
+	}
+	if err = r.Manage("end", "", "", cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Manage("new", "", "", cfg); err != nil {
+		t.Fatal(err)
+	}
+	if r.Info().Big != 40 {
+		t.Fatal("old blind leaked")
 	}
 }
