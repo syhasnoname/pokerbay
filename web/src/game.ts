@@ -1,3 +1,4 @@
+import { download } from "./backups"
 import { portrait } from "./art"
 import { table, type View } from "./table"
 
@@ -10,7 +11,13 @@ function randomID() {
 interface JoinReply {
   Error?: string
   Occupied?: boolean[]
- Name:string; Small:number;Big:number;Initial:number;Min:number;Max:number;Access:string
+  Name: string
+  Small: number
+  Big: number
+  Initial: number
+  Min: number
+  Max: number
+  Access: string
 }
 
 export function enter(invite: string) {
@@ -22,12 +29,26 @@ export function enter(invite: string) {
   const heading = document.querySelector("h1")!
   heading.lastChild!.textContent = "PokerBay · 加入牌桌"
   main.id = "entry"
+  const records = document.createElement("button")
+  records.type = "button"
+  records.className = "rui-btn"
+  records.textContent = "下载已封存的个人记录"
+  records.onclick = async () => {
+    const response = await fetch("/api/records", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ Token: token }),
+    })
+    if (response.ok) download(await response.blob(), "pokerbay-records.json")
+    else records.textContent = "未找到已封存的记录"
+  }
   const form = document.createElement("form")
   form.innerHTML = `
     <div id="info">正在检查邀请…</div>
     <label>昵称 <input required name="name" autocomplete="nickname" maxlength="12" placeholder="牌桌上的名字"></label>
     <fieldset><legend>选择头像</legend><div id="avatars"></div></fieldset>
-    <label id="secret" hidden>密码 <input name="password" type="password" autocomplete="off"></label><label>座位 <select name="seat"><option value="0">快速入座</option></select></label>
+    <label id="secret" hidden>密码 <input name="password" type="password" autocomplete="off"></label><label id="money">带入 <input name="buyin" type="number" required></label>
+    <label>座位 <select name="seat"><option value="0">快速入座</option></select></label>
     <div id="notice" role="alert"></div>
     <button type="submit" class="rui-btn" disabled>带入 1,000 · 加入房间</button>`
   main.replaceChildren(heading, banner, form)
@@ -60,14 +81,29 @@ export function enter(invite: string) {
 
   async function refresh() {
     try {
-      const { Occupied, Error,Name,Small,Big,Initial,Access } = await request({})
+      const { Occupied, Error, Name, Small, Big, Initial, Access, Min, Max } = await request({})
       if (!Occupied) {
         info.textContent = Error ?? "邀请不可用"
         return
       }
       info.textContent = `${Name}　盲注 ${Small} / ${Big}　${Occupied.filter(Boolean).length} / ${Occupied.length} 人`
-      document.getElementById("secret")!.hidden=Access!=="password"
-      submit.textContent=Access==="approval"?"申请加入房间":Occupied.every(Boolean)?"加入候补":"带入 "+Initial.toLocaleString("en-US")+" · 加入房间"
+      document.getElementById("secret")!.hidden = Access !== "password"
+      const buyin = form.querySelector<HTMLInputElement>("[name=buyin]")!
+      buyin.min = String(Min)
+      buyin.max = String(Max)
+      if (!buyin.value) buyin.value = String(Initial)
+      const willWait = Access === "approval" || Occupied.every(Boolean)
+      document.getElementById("money")!.hidden = willWait
+      buyin.disabled = willWait
+      buyin.oninput = () => {
+        submit.textContent = "带入 " + buyin.value + " · 加入房间"
+      }
+      submit.textContent =
+        Access === "approval"
+          ? "申请加入房间"
+          : Occupied.every(Boolean)
+            ? "加入候补"
+            : "带入 " + Initial.toLocaleString("en-US") + " · 加入房间"
       select.length = 1
       Occupied.forEach((taken, i) => {
         const option = new Option(`${i + 1} 号座${taken ? " · 已入座" : ""}`, String(i + 1))
@@ -90,10 +126,11 @@ export function enter(invite: string) {
       localStorage.setItem(key, token)
       const result = await request({
         Token: token,
- Password:String(data.get("password")),
+        Password: String(data.get("password")),
         Name: String(data.get("name")).trim(),
         Avatar: Number(data.get("avatar")),
         Seat: Number(data.get("seat")),
+        Amount: Number(data.get("buyin")),
       })
       if (result.Error) {
         notice.textContent = result.Error
@@ -113,6 +150,7 @@ export function enter(invite: string) {
   let ui: ReturnType<typeof table> | undefined
   let pending = localStorage.getItem(pendingKey)
   let online = false
+  let retry = false
   let delay = 400
   let error = ""
   function render() {
@@ -142,6 +180,12 @@ export function enter(invite: string) {
       const message = JSON.parse(event.data)
       if ("ID" in message) {
         if (!pending || message.ID !== JSON.parse(pending).ID) return
+        if (message.Pending) {
+          retry = true
+          render()
+          return
+        }
+        retry = false
         pending = null
         localStorage.removeItem(pendingKey)
         error = message.Error
@@ -151,15 +195,29 @@ export function enter(invite: string) {
       } else if (message.Error) {
         socket.onclose = null
         socket.close()
-        localStorage.removeItem(key)
+        main.append(records)
         localStorage.removeItem(pendingKey)
-        if (ui) location.reload()
-        else void refresh()
+        if (ui) {
+          ui.dispose()
+          main.replaceChildren("原场次已结束", records)
+        } else void refresh()
       } else {
-        if(message.Phase==="ended"){socket.onclose=null;socket.close();localStorage.removeItem(key);localStorage.removeItem(pendingKey);main.id="entry";main.textContent="场次已结束，请使用新的邀请链接。";return}
- view = message as View
+        if (message.Phase === "ended") {
+          ui?.dispose()
+          socket.onclose = null
+          socket.close()
+          localStorage.removeItem(pendingKey)
+          main.id = "entry"
+          main.replaceChildren("场次已结束，请使用新的邀请链接。", records)
+          return
+        }
+        view = message as View
         ui ??= table(send)
-        if (!online && pending) socket.send(pending)
+        if (pending && !view.Fault && (!online || retry)) {
+          retry = false
+          socket.send(pending)
+        }
+        if (view.Fault && pending) retry = true
         online = true
         delay = 400
         if (view.Version >= confirmed) render()

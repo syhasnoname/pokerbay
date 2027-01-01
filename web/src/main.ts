@@ -19,8 +19,13 @@ async function checkConnection(): Promise<void> {
     })
     if (!response.ok) throw new Error("Room unavailable")
     const data: unknown = await response.json()
-    if (typeof data !== "object" || data === null ||
-        !("name" in data) || typeof data.name !== "string" || !data.name.trim()) {
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("name" in data) ||
+      typeof data.name !== "string" ||
+      !data.name.trim()
+    ) {
       throw new Error("Invalid room name")
     }
     room.textContent = data.name
@@ -41,7 +46,7 @@ check.addEventListener("keydown", (event) => {
 })
 check.addEventListener("click", checkConnection)
 const invite = new URLSearchParams(location.hash.slice(1)).get("join")
-if(location.hash==="#admin" || location.hash.startsWith("#admin=")) admin(location.hash.slice(7))
+if (location.hash === "#admin" || location.hash.startsWith("#admin=")) admin(location.hash.slice(7))
 else if (invite) enter(invite)
 else void checkConnection()
 window.addEventListener("hashchange", () => location.reload())

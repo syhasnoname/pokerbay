@@ -24,7 +24,11 @@ export async function startServer(t, invited = false, args = []) {
   const lines = createInterface({ input: child.stdout })
   const invitation = new Promise((resolve) => {
     lines.on("line", (line) => {
-      if (line.includes(invited==="admin"?"/#admin=":"/#join=")) resolve(new URL(line.split(" ").at(-1)))
+      if (
+        line.split(" ").at(-1).startsWith("http") &&
+        line.includes(invited === "admin" ? "/#admin=" : "/#join=")
+      )
+        resolve(new URL(line.split(" ").at(-1)))
     })
     child.once("exit", () => resolve(null))
   })

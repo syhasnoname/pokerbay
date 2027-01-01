@@ -6,10 +6,14 @@ import { test } from "node:test"
 test("ship the pinned BevelBay 1.2.0 theme and MIT notice (ff30b46)", async () => {
   const theme = await readFile("web/src/vendor/teal98.css")
   const license = await readFile("web/dist/BevelBay-LICENSE.txt")
-  assert.equal(createHash("sha256").update(theme).digest("hex"),
-    "3e49f5658a1dd421b04cdb154b81cfdb08df168df45dfdbe6728f0c344db5315")
-  assert.equal(createHash("sha256").update(license).digest("hex"),
-    "b1cc13c63124c15350e23b3c75b725e8720976af1216428329ab96d17875561e")
+  assert.equal(
+    createHash("sha256").update(theme).digest("hex"),
+    "3e49f5658a1dd421b04cdb154b81cfdb08df168df45dfdbe6728f0c344db5315",
+  )
+  assert.equal(
+    createHash("sha256").update(license).digest("hex"),
+    "b1cc13c63124c15350e23b3c75b725e8720976af1216428329ab96d17875561e",
+  )
 })
 
 test("Vite emits a responsive page with local, versioned assets", async () => {
@@ -18,7 +22,13 @@ test("Vite emits a responsive page with local, versioned assets", async () => {
   assert.match(html, /href="\/BevelBay-LICENSE.txt"/)
   const types = new Set()
   for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
-    if (ref === "/#join=public" || ref === "/#admin" || ref.startsWith("data:") || ref === "/BevelBay-LICENSE.txt") continue
+    if (
+      ref === "/#join=public" ||
+      ref === "/#admin" ||
+      ref.startsWith("data:") ||
+      ref === "/BevelBay-LICENSE.txt"
+    )
+      continue
     assert.match(ref, /^\/assets\/[\w-]+-[\w-]+\.\w+$/)
     const asset = await readFile("web/dist" + ref, "utf8")
     assert.ok(asset.length > 0, ref)
