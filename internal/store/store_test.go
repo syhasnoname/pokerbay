@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"path/filepath"
 	"syscall"
 	"testing"
 )
@@ -41,5 +42,42 @@ func TestFaultTypes(t *testing.T) {
 			t.Fatal(label, auto)
 		}
 		seen[label] = true
+	}
+}
+
+func TestUpgradeGateAndInterruptedImport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "room.db")
+	d, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Save(Change{1, 12, "original", "join", map[int]int{0: 1000}, nil}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.db.Exec("PRAGMA user_version=0"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	denied := errors.New("offline backup volume")
+	if err = BeforeUpgrade(path, func(b Image) error { return denied }); !errors.Is(err, denied) {
+		t.Fatal(err)
+	}
+	var image Image
+	if err = BeforeUpgrade(path, func(b Image) error { image = b; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	d, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	image.Ledger = append(image.Ledger, image.Ledger[0])
+	image.State = []byte(`"other"`)
+	if err = d.Replace(image); err == nil {
+		t.Fatal("invalid ledger committed")
+	}
+	var value string
+	if _, err = d.Load(&value); err != nil || value != "original" {
+		t.Fatal(err, value)
 	}
 }

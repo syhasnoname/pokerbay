@@ -31,7 +31,7 @@ func Open(path string) (*DB, error) {
  CREATE TABLE IF NOT EXISTS events(version INTEGER PRIMARY KEY, detail BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS ledger(version INTEGER, seat INTEGER, delta INTEGER NOT NULL, PRIMARY KEY(version,seat));
  CREATE TABLE IF NOT EXISTS timer(id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER, due INTEGER);
- CREATE TABLE IF NOT EXISTS receipts(player TEXT, op TEXT, request BLOB NOT NULL, version INTEGER, PRIMARY KEY(player,op));`)
+ CREATE TABLE IF NOT EXISTS receipts(player TEXT, op TEXT, request BLOB NOT NULL, version INTEGER, PRIMARY KEY(player,op)); PRAGMA user_version=2;`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -59,6 +59,8 @@ func (d *DB) Load(dst any) (bool, error) {
 	return true, json.Unmarshal(data, dst)
 }
 
+var ErrConflict = errors.New("操作编号重复且内容不同")
+
 type Receipt struct {
 	Player, Op string
 	Request    []byte
@@ -75,7 +77,7 @@ func (d *DB) Lookup(r Receipt) (int, error) {
 		return 0, err
 	}
 	if string(data) != string(r.Request) {
-		return 0, errors.New("操作编号重复且内容不同")
+		return 0, ErrConflict
 	}
 	return version, nil
 }
