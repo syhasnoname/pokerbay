@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 64" shape-rendering="crispEdges">
+  <title>PokerBay</title>
+  <!-- Twilight over the bay -->
+  <path fill="#14275a" d="M0 0h212v64H0z"/>
+  <path fill="#233f81" d="M0 6h212v45H0z"/>
+  <path fill="#3455a4" d="M0 12h212v36H0z"/>
+  <path fill="#5569ba" d="M0 18h212v27H0z"/>
+  <path fill="#927cc6" d="M0 24h212v20H0z"/>
+  <path fill="#d68abd" d="M0 29h212v15H0z"/>
+  <path fill="#ff9e99" d="M0 33h212v11H0z"/>
+  <path fill="#ffca8b" d="M0 37h212v7H0z"/>
+  <path fill="#fffbd5" d="M7 7h1v1H7zM39 3h1v1h-1zM54 11h1v1h-1zM85 6h1v1h-1zM128 12h1v1h-1zM151 5h1v1h-1zM202 9h1v1h-1zM169 13h1v1h-1z"/>
+  <path fill="#9fdcff" d="M23 8h1v2h2v1h-2v2h-1v-2h-2v-1h2zM109 4h1v2h2v1h-2v2h-1V7h-2V6h2z"/>
+  <path fill="#878dd9" d="M0 15h4v-2h6v1h2v1h6v1H0zM55 15h5v-1h6v-2h7v1h2v2h5v1H55zM197 19h4v-2h3v-2h8v5h-15z"/>
+  <path fill="#ffb6b4" d="M112 26h12v-1h6v-2h8v1h2v2h8v1h-36zM157 22h8v-1h5v-2h8v1h4v2h9v1h-34zM166 30h7v-1h9v1h5v1h-21z"/>
+  <path fill="#ffe0af" d="M132 31h9v1h-9zM125 33h10v1h-10zM137 25h5v1h-5zM201 26h11v1h-11z"/>
+  <circle cx="154" cy="37" r="10" fill="#fff4ae"/>
+  <path fill="#ffbc87" d="M141 35h10v1h-10zM160 32h9v1h-9zM156 39h11v1h-11z"/>
+  <path fill="#212758" d="M142 16h2v1h1v1h1v-1h1v-1h2v1h-1v1h-1v1h-3v-1h-1v-1h-1zM152 13h2v1h1v-1h2v1h-1v1h-3v-1h-1z"/>
+  <!-- Distant coastline and water -->
+  <path fill="#705686" d="M0 32h8v2h4v1h8v3h44v-2h48v1h7v-1h8v2h9v2h5v1h6v3H0zM165 42h5v-2h3v-2h5v-1h4v-3h30v10h-47z"/>
+  <path fill="#42457e" d="M0 36h5v2h13v1h46v2h63v1h5v2H0zM171 43h6v-2h2v-1h8v-2h25v6h-41z"/>
+  <path fill="#347298" d="M0 43h212v21H0z"/>
+  <path fill="#3994ba" d="M0 45h212v7H0z"/>
+  <path fill="#1d638f" d="M0 55h212v9H0z"/>
+  <path fill="#ffb381" d="M129 43h49v1h-49zM138 45h23v1h-23zM164 45h5v1h-5zM145 48h20v1h-20zM142 51h10v1h-10zM154 52h6v1h-6zM148 55h8v1h-8zM157 57h4v1h-4z"/>
+  <path fill="#fff6bb" d="M146 43h17v1h-17zM151 45h9v1h-9zM149 46h7v1h-7zM152 48h9v1h-9zM148 50h8v1h-8zM153 53h5v1h-5zM151 58h3v1h-3z"/>
+  <path fill="#85dcdc" d="M2 46h13v1H2zM20 49h9v1h-9zM37 47h12v1H37zM53 53h18v1H53zM30 56h12v1H30zM82 51h11v1H82zM95 46h17v1H95zM114 52h18v1h-18zM102 56h9v1h-9zM161 54h6v1h-6zM167 49h14v1h-14zM123 61h10v1h-10z"/>
+  <path fill="#193e70" d="M0 58h25v1H0zM22 62h40v2H22zM44 58h12v1H44zM67 60h24v1H67zM93 63h19v1H93zM119 56h18v1h-18zM139 59h11v1h-11zM157 62h22v1h-22z"/>
+  <!-- Lighthouse -->
+  <path fill="#17254c" d="M190 7h1v5h1v1h2v1h1v1h1v1h-2v6h2v2h-2v6h1v7h1v7h-12v-7h1v-7h1v-6h-2v-2h2v-6h-2v-1h1v-1h2v-1h2v-1h1z"/>
+  <path fill="#ff5442" d="M191 8h5v1h3v2h-4v-1h-4zM188 14h4v1h-4z"/>
+  <path fill="#ffe8b4" d="M187 16h6v5h-6zM187 24h6v5h-6zM186 34h8v5h-8z"/>
+  <path fill="#fff" d="M188 17h3v3h-3z"/>
+  <path fill="#b2a1b5" d="M191 24h2v5h-2zM191 34h3v5h-3z"/>
+  <path fill="#ec4c42" d="M187 29h6v2h1v3h-8v-3h1zM186 39h8v3h-8z"/>
+  <path fill="#5c2950" d="M191 29h2v2h1v3h-3zM191 39h3v3h-3zM188 26h1v2h-1zM188 36h1v2h-1z"/>
+  <path fill="#ffe598" opacity=".34" d="M186 17l-29-4v9l29-2z"/>
+  <path fill="#121b3f" d="M162 64v-2h5v-2h4v-4h4v-2h-4v-3h5v-2h2v-4h4v-2h5v-2h12v-4h3v-4h10v31z"/>
+  <path fill="#405084" d="M177 49h2v-3h3v-2h5v-2h11v2h-7v1h-4v2h-4v2zM169 60h3v-3h4v-2h5v1h-2v2h-4v2zM194 51h4v-3h5v-1h6v2h-4v2h-5v2h-6z"/>
+  <defs><g id="pine" fill="#101c3b">
+    <path d="M0 0h1v3h1v3h1v2H2v2h2v2h1v2H2v1h2v2h2v2H1v4H0v-4h-5v-2h2v-2h2v-1h-3v-2h1v-2h2V8h-1V6h1V3h1z"/>
+  </g></defs>
+  <use href="#pine" x="205" y="21"/>
+  <use href="#pine" x="201" y="29"/>
+  <use href="#pine" x="211" y="17"/>
+  <use href="#pine" x="5" y="34"/>
+  <path fill="#101c3b" d="M0 50h8v2h5v2h3v2h6v3h4v2h6v1h5v2H0z"/>
+  <!-- The PokerBay wordmark -->
+  <defs>
+    <path id="poker" fill-rule="evenodd" d="M0 0h5v1h1v4H5v1H2v3H0zM2 2v2h2V2z
+      M8 0h4v1h1v7h-1v1H8V8H7V1h1zM9 2v5h2V2z
+      M14 0h2v3h1V2h1V0h2v3h-1v1h-1v1h1v1h1v3h-2V7h-1V6h-1v3h-2z
+      M21 0h6v2h-4v1.5h3v2h-3V7h4v2h-6z
+      M28 0h5v1h1v4h-1v1h1v3h-2V7h-1V6h-1v3h-2zM30 2v2h2V2z"/>
+    <path id="bay" fill-rule="evenodd" d="M36 0h5v1h1v3h-1v1h1v3h-1v1h-5zM38 2v1.5h2V2zM38 5.5V7h2V5.5z
+      M43 9V2h1V1h1V0h2v1h1v1h1v7h-2V6h-2v3zM45 2v2h2V2z
+      M50 0h2v3h2V0h2v4h-1v1h-1v4h-2V5h-1V4h-1z"/>
+  </defs>
+  <g transform="translate(15 18) scale(2)">
+    <g stroke="#111837" stroke-width="2">
+      <g transform="translate(0 1.5)"><use href="#poker"/><use href="#bay"/></g>
+      <use href="#poker"/><use href="#bay"/>
+    </g>
+    <use href="#poker" fill="#fffde1"/>
+    <use href="#bay" fill="#ffcd53"/>
+  </g>
+  <g transform="translate(48 43)">
+    <path fill="#122040" d="M-24 3h20v1h-20zM49 3h19v1H49zM3 0h2v1h1v1h1v1h1v3H5v1h1v1H2V7h1V6H0V3h1V2h1V1h1zM25 0h3v1h1v2h-1v1h1V3h1v1h1v2h-1v1h-2V6h-1v1h1v1h-3V7h1V6h-1v1h-2V6h-1V4h1V3h1v1h1V3h-1V1h1z"/>
+    <path fill="#b81d39" d="M12 1h3v1h2V1h3v4h-1v1h-1v1h-1v1h-2V7h-1V6h-1V5h-1zM38 0h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1V7h-1V6h-1V5h-1V3h1V2h1V1h1z"/>
+  </g>
+</svg>

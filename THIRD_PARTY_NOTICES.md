@@ -25,3 +25,5 @@ SOFTWARE.
 ## BevelBay
 
 [Pokerbay's offline table study](docs/pokerbay.html) includes BevelBay 1.2.0 Teal98 theme and menu assets, copyright (c) 2026 BevelBay contributors. The full MIT license and attribution are embedded at the top of that file.
+
+The [room entry](web/index.html) uses the unmodified [Teal98 theme](web/src/vendor/teal98.css) from BevelBay 1.2.0 (ff30b46). Its [MIT license and attribution](web/public/BevelBay-LICENSE.txt) are included in the executable and served at `/BevelBay-LICENSE.txt`.

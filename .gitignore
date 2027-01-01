@@ -8,3 +8,9 @@
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
 .DS_Store
+
+# Build and browser test outputs
+/node_modules/
+/web/dist/
+/bin/
+/test-results/

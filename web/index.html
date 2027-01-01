@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" class="rui98">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PokerBay · 房间入口</title>
+    <link rel="icon" href="/src/cards.svg" type="image/svg+xml">
+    <link rel="license" href="/BevelBay-LICENSE.txt">
+    <link rel="stylesheet" href="/src/vendor/teal98.css">
+    <link rel="stylesheet" href="/src/room.css">
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main class="rui-panel">
+      <h1><img src="/src/cards.svg" width="20" height="20" alt="">房间入口</h1>
+      <div class="rui-well">
+        <img class="banner" src="/src/harbor.svg" width="212" height="64" alt="PokerBay">
+      </div>
+      <div class="connection">
+        <dl>
+          <dt>房间名称</dt>
+          <dd id="room">—</dd>
+          <dt>服务器地址</dt>
+          <dd id="address">—</dd>
+        </dl>
+        <button class="rui-btn" id="check" type="button" disabled>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path fill="navy" d="M3 4h1V3h2V2h5v1h2V1h2v6H9V5h2V4H6v1H5v2H2V5h1z"/>
+            <path fill="green" d="M13 12h-1v1h-2v1H5v-1H3v2H1V9h6v2H5v1h5v-1h1V9h3v2h-1z"/>
+          </svg>
+          检查连接
+        </button>
+      </div>
+      <footer>
+        <span id="status" role="status"><noscript>请启用 JavaScript</noscript></span>
+        <span>当前仅可测试连接，暂未开放对局。</span>
+      </footer>
+    </main>
+  </body>
+</html>

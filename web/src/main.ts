@@ -1,0 +1,41 @@
+const room = document.querySelector<HTMLElement>("#room")!
+const address = document.querySelector<HTMLElement>("#address")!
+const indicator = document.querySelector<HTMLElement>("#status")!
+const check = document.querySelector<HTMLButtonElement>("#check")!
+
+address.textContent = location.origin
+
+async function checkConnection(): Promise<void> {
+  check.disabled = true
+  indicator.dataset.state = "pending"
+  indicator.textContent = "正在检查连接…"
+  room.textContent = "—"
+  try {
+    const response = await fetch("/api/room", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) throw new Error("Room unavailable")
+    const data: unknown = await response.json()
+    if (typeof data !== "object" || data === null ||
+        !("name" in data) || typeof data.name !== "string" || !data.name.trim()) {
+      throw new Error("Invalid room name")
+    }
+    room.textContent = data.name
+    indicator.dataset.state = "success"
+    indicator.textContent = "连接正常"
+  } catch {
+    indicator.dataset.state = "error"
+    indicator.textContent = "连接失败，请重试"
+  } finally {
+    check.disabled = false
+  }
+}
+
+check.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.repeat || event.isComposing)) {
+    event.preventDefault()
+  }
+})
+check.addEventListener("click", checkConnection)
+void checkConnection()

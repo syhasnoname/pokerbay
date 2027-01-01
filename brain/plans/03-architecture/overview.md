@@ -55,5 +55,5 @@
 ## 验证与技能
 
 - 后续按订单使用 `execute` 在独立工作树实施，`review` 对照 PRD 核查。持久决策用 `brain` 记录。前端需读取 `bevelbay` 技能并核对 Teal98 资产版本及许可，原型已内联相邻仓库 ff30b46 的主题和菜单及 MIT 许可。
-- 当前可运行 `git diff --check`、`go tool dist list`。建立模块后各阶段按适用范围执行 `go vet ./...`、`go test ./...`、在支持的平台运行 `go test -race ./...`。前端脚本约定为 `npm run typecheck`、`npm run lint`、`npm test`、`npm run build`，尚未创建。
+- 新工作树先在根目录运行 `npm ci && npm run build:web`。Go 编译时嵌入未入库的 `web/dist/`，网页改动后需重新构建。按需执行 `git diff --check`、`go tool dist list`、`go vet ./...`、`go test ./...`，在支持的平台运行 `go test -race ./...`。前端检查、单文件构建和浏览器复测见[构建与验证说明](../../../README.md)。
 - 每阶段同时查看静态检查、自动化测试和真实运行结果。UI 保存多尺寸截图，故障验证保存操作编号、版本与账目核对结果。公开报告不得包含个人底牌或会话凭据。
