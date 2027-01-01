@@ -517,3 +517,20 @@ body:has(#game) {
     height: 36px;
   }
 }
+.rui98 main#manage{width:min(850px,96vw);margin:auto;overflow-wrap:anywhere}
+#manage form,#manage section,#manage nav,#manage #notice{padding:10px}
+#manage nav,#manage #commands,#manage #people>div,#manage #fields label{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+#manage fieldset{margin:10px 0;min-width:0}
+#manage .rui-btn{min-height:34px;padding:5px 12px}
+#manage input,#manage select{padding:6px;max-width:100%;font:inherit;min-width:0;box-sizing:border-box}
+#manage #fields label span{flex:1;min-width:185px}
+#manage #summary{padding:10px;background:white;color:navy;font-weight:bold}
+#manage #qr{max-width:100%;image-rendering:pixelated}
+#manage #notice{min-height:1.5em}
+#entry form>[hidden],#game [hidden],#manage [hidden]{display:none!important}
+#player-options{max-width:min(410px,90vw);padding:14px;max-height:80dvh;overflow:auto}
+#player-options .rui-btn{font-size:14px;min-height:36px;margin:4px;padding:4px 10px}
+#player-options input{padding:6px;width:100px}
+#player-options::backdrop{background:#00282c80}
+#game #options{min-width:62px;font-size:12px;padding:2px 4px}
+#controls input[type=number]{max-width:100px}

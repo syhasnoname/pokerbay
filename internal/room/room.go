@@ -9,10 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"strings"
+
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"pokerbay/internal/config"
 	"pokerbay/internal/engine"
@@ -20,11 +18,17 @@ import (
 )
 
 type Room struct {
-	db      *store.DB
-	s       state
-	jobs    chan func()
-	changed chan struct{}
-	invite  string
+	quit                                chan struct{}
+	db                                  *store.DB
+	s                                   state
+	jobs                                chan func()
+	changed                             chan struct{}
+	online                              map[string]int
+	fault                               string
+	faultAt, recoverUntil, recoverStart int64
+	countdown                           bool
+	nowTick                             int64
+
 	stopped chan struct{}
 }
 
@@ -40,14 +44,14 @@ func OpenWith(path string, rules config.Values) (*Room, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Room{db: db, jobs: make(chan func(), 64), changed: make(chan struct{}), stopped: make(chan struct{})}
+	r := &Room{quit: make(chan struct{}), online: map[string]int{}, db: db, jobs: make(chan func(), 64), changed: make(chan struct{}), stopped: make(chan struct{})}
 	ok, err := db.Load(&r.s)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	if !ok {
-		s := state{Rules: rules, Invite: rand.Text(), Phase: Lobby, Hand: engine.Hand{Dealer: -1, Actor: -1}}
+		s := fresh(rules)
 		if err = r.commit(s, "open", nil); err != nil {
 			db.Close()
 			return nil, err
@@ -57,15 +61,22 @@ func OpenWith(path string, rules config.Values) (*Room, error) {
 		r.s.Rules = config.Defaults()
 		r.s.Hand.Blind = 10
 	}
-	r.invite = r.s.Invite
+	if r.s.Session == "" {
+		r.s.Session = rand.Text()
+		for i, m := range r.s.Seats {
+			if m.Name != "" {
+				r.s.Seats[i].Paid = r.s.Rules.Initial
+			}
+		}
+	}
 	go r.run()
 	return r, nil
 }
 
-func (r *Room) Invite() string { return r.invite }
+func (r *Room) Invite() (v string) { r.sync(func() { v = r.s.Invite }); return }
 
 // Close after transports stop.
-func (r *Room) Close() error { close(r.jobs); <-r.stopped; return r.db.Close() }
+func (r *Room) Close() error { close(r.quit); <-r.stopped; return r.db.Close() }
 
 func (r *Room) run() {
 	defer close(r.stopped)
@@ -73,13 +84,15 @@ func (r *Room) run() {
 	defer clock.Stop()
 	for {
 		select {
+		case <-r.quit:
+			return
 		case job, ok := <-r.jobs:
 			if !ok {
 				return
 			}
 			job()
 		case now := <-clock.C:
-			if r.s.Due > 0 && now.UnixMilli() >= r.s.Due {
+			if r.s.Phase != Ended {
 				r.advance(now)
 			}
 		}
@@ -87,8 +100,15 @@ func (r *Room) run() {
 }
 func (r *Room) sync(job func()) {
 	done := make(chan struct{})
-	r.jobs <- func() { job(); close(done) }
-	<-done
+	select {
+	case r.jobs <- func() { job(); close(done) }:
+	case <-r.stopped:
+		return
+	}
+	select {
+	case <-done:
+	case <-r.stopped:
+	}
 }
 
 func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
@@ -117,12 +137,22 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 }
 func (r *Room) publish(next state) {
 	r.s = next
+	r.notify()
+}
+func (r *Room) notify() {
 	close(r.changed)
 	r.changed = make(chan struct{})
 }
 func (r *Room) advance(now time.Time) error {
-	next := r.s
+	next := r.s.clone()
+	if next.Pause > 0 || r.recoverUntil > 0 || r.fault != "" {
+		return nil
+	}
+	expired := next.expire(now)
 	if next.Due == 0 || now.UnixMilli() < next.Due {
+		if expired {
+			return r.commit(next, "expire", nil)
+		}
 		return nil
 	}
 	if err := next.tick(now); err != nil {
@@ -135,62 +165,15 @@ func (r *Room) advance(now time.Time) error {
 }
 
 type Join struct {
-	Invite, Token, Name string
-	Avatar              int
-	Seat                int // 1-based; zero selects the first free seat
+	Invite, Token, Name, Password string
+	Amount                        int
+	Avatar                        int
+	Seat                          int // 1-based; zero selects the first free seat
 }
 
 func key(token string) string {
 	digest := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(digest[:])
-}
-
-func (r *Room) Join(j Join) (seat int, err error) {
-	if j.Invite != r.invite {
-		return -1, ErrInvite
-	}
-	if b, e := hex.DecodeString(j.Token); e != nil || len(b) != 32 {
-		return -1, ErrSession
-	}
-	j.Name = strings.TrimSpace(j.Name)
-	r.sync(func() {
-		s := r.s
-		seat = -1
-		for i, m := range s.Seats {
-			if m.Key == key(j.Token) {
-				seat = i
-				return
-			}
-			if i < s.Rules.Seats && m.Key == "" && seat < 0 && (j.Seat == 0 || j.Seat == i+1) {
-				seat = i
-			}
-		}
-		if j.Name == "" {
-			err = ErrSession
-			return
-		}
-		if utf8.RuneCountInString(j.Name) > 12 || strings.IndexFunc(j.Name, unicode.IsControl) >= 0 || j.Avatar < 0 || j.Avatar >= 10 {
-			err = errors.New("请填写 1–12 字昵称并选择头像")
-			return
-		}
-		for _, m := range s.Seats {
-			if strings.EqualFold(m.Name, j.Name) {
-				err = errors.New("昵称已被使用，请换一个")
-				return
-			}
-		}
-		if seat < 0 {
-			err = errors.New("没有可用座位，请重新选择")
-			return
-		}
-		s.Seats[seat] = member{Name: j.Name, Key: key(j.Token), Avatar: j.Avatar, Stack: s.Rules.Initial, Ready: s.Number > 0, ReadyVersion: s.Version + 1}
-		s.wait(time.Now())
-		err = r.commit(s, struct {
-			Join int
-			Name string
-		}{seat, j.Name}, nil)
-	})
-	return
 }
 
 type Command struct {
@@ -205,10 +188,19 @@ type Ack struct {
 	Error   string
 }
 
-func (r *Room) Apply(seat int, c Command) Ack {
+func (r *Room) Perform(who Identity, c Command) Ack { return r.perform(-1, who, c) }
+func (r *Room) Apply(seat int, c Command) Ack       { return r.perform(seat, Identity{}, c) }
+func (r *Room) perform(seat int, who Identity, c Command) Ack {
 	ack := Ack{ID: c.ID}
 	r.sync(func() {
-		version, err := r.apply(seat, c)
+		if who.id != "" {
+			if who.session != r.s.Session {
+				ack.Error = ErrSession.Error()
+				return
+			}
+			seat, _ = r.s.find(who.id)
+		}
+		version, err := r.apply(seat, who.id, c)
 		if err != nil {
 			ack.Error = err.Error()
 		} else {
@@ -218,23 +210,33 @@ func (r *Room) Apply(seat int, c Command) Ack {
 	return ack
 }
 
-func (r *Room) apply(seat int, c Command) (int, error) {
-	if seat < 0 || seat >= r.s.Rules.Seats || r.s.Seats[seat].Key == "" || len(c.ID) < 1 || len(c.ID) > 80 {
+func (r *Room) apply(seat int, id string, c Command) (int, error) {
+	if id == "" && seat >= 0 && seat < r.s.Rules.Seats {
+		id = r.s.Seats[seat].Key
+	}
+	if id == "" || len(c.ID) < 1 || len(c.ID) > 80 || r.s.Phase == Ended {
 		return 0, ErrSession
 	}
 	data, _ := json.Marshal(c)
-	rec := store.Receipt{Player: r.s.Seats[seat].Key, Op: c.ID, Request: data}
+	rec := store.Receipt{Player: r.s.Session + ":" + id, Op: c.ID, Request: data}
 	if v, err := r.db.Lookup(rec); v > 0 || err != nil {
 		return v, err
+	}
+	if r.s.Phase == Ended || r.s.Pause > 0 || r.fault != "" || r.recoverUntil > 0 {
+		return 0, errors.New("牌局已暂停")
 	}
 	now := time.Now()
 	if err := r.advance(now); err != nil {
 		return 0, err
 	}
-	s := r.s
+	s := r.s.clone()
+	seat, m := s.find(id)
+	if m == nil {
+		return 0, ErrSession
+	}
 	// Other seats can ready concurrently against the same lobby snapshot.
 	// Never allow an old cancellation to override a later choice at this seat.
-	ready := c.Action == "ready" || c.Action == "cancel"
+	ready := seat >= 0 && (c.Action == "ready" || c.Action == "cancel")
 	minVersion := s.Version
 	if ready {
 		minVersion = s.Seats[seat].ReadyVersion
@@ -242,23 +244,19 @@ func (r *Room) apply(seat int, c Command) (int, error) {
 	if c.Hand != s.Number || c.Version < minVersion || c.Version > s.Version {
 		return 0, errors.New("牌桌已更新，请确认后再行动")
 	}
-	if ready {
+	if seat < 0 {
+		if err := s.guestAction(id, c, now); err != nil {
+			return 0, err
+		}
+	} else if ready {
 		if s.Number != 0 || (s.Phase != Lobby && s.Phase != Countdown) || c.Amount != 0 || s.Seats[seat].Stack == 0 {
 			return 0, engine.ErrAction
 		}
 		s.Seats[seat].Ready = c.Action == "ready"
 		s.Seats[seat].ReadyVersion = s.Version + 1
 		s.wait(now)
-	} else {
-		if s.Phase != Playing {
-			return 0, engine.ErrAction
-		}
-		if err := s.Hand.Act(seat, c.Action, c.Amount); err != nil {
-			return 0, err
-		}
-		if err := s.progress(now); err != nil {
-			return 0, err
-		}
+	} else if err := s.action(seat, c, now); err != nil {
+		return 0, err
 	}
 	err := r.commit(s, struct {
 		Seat    int

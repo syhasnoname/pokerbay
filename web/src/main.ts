@@ -1,3 +1,4 @@
+import { admin } from "./admin"
 import { enter } from "./game"
 const room = document.querySelector<HTMLElement>("#room")!
 const address = document.querySelector<HTMLElement>("#address")!
@@ -40,6 +41,7 @@ check.addEventListener("keydown", (event) => {
 })
 check.addEventListener("click", checkConnection)
 const invite = new URLSearchParams(location.hash.slice(1)).get("join")
-if (invite) enter(invite)
+if(location.hash==="#admin" || location.hash.startsWith("#admin=")) admin(location.hash.slice(7))
+else if (invite) enter(invite)
 else void checkConnection()
 window.addEventListener("hashchange", () => location.reload())

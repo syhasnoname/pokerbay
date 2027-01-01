@@ -19,17 +19,13 @@ func Register(mux *http.ServeMux, r *room.Room) {
 			http.Error(w, "invalid request", 400)
 			return
 		}
-		if j.Invite != r.Invite() {
+		info := r.Info()
+		if info.Phase == room.Ended || j.Invite != info.Invite && (j.Invite != "public" || info.Access == "invite") {
 			json.NewEncoder(w).Encode(map[string]string{"Error": room.ErrInvite.Error()})
 			return
 		}
 		if j.Token == "" {
-			v, _ := r.View(-1)
-			occupied := make([]bool, len(v.Seats))
-			for i, p := range v.Seats {
-				occupied[i] = p.Name != ""
-			}
-			json.NewEncoder(w).Encode(map[string]any{"Occupied": occupied})
+			json.NewEncoder(w).Encode(map[string]any{"Name": info.Name, "Occupied": info.Occupied, "Small": info.Small, "Big": info.Big, "Initial": info.Initial, "Min": info.Min, "Max": info.Max, "Access": info.Access})
 			return
 		}
 		_, err := r.Join(j)
@@ -53,18 +49,19 @@ func Register(mux *http.ServeMux, r *room.Room) {
 		if c.ReadJSON(&hello) != nil {
 			return
 		}
-		seat, err := r.Join(room.Join{Invite: hello.Invite, Token: hello.Token})
+		who, err := r.Connect(hello.Invite, hello.Token)
 		if err != nil {
 			c.WriteJSON(map[string]string{"Error": err.Error()})
 			return
 		}
-		stream(c, r, seat)
+		defer r.Disconnect(who)
+		stream(c, r, who)
 	})
 }
 
 // One reader and one writer. Slow clients skip intermediate views and
 // reconnect to the last committed version if their write deadline expires.
-func stream(c *websocket.Conn, r *room.Room, seat int) {
+func stream(c *websocket.Conn, r *room.Room, who room.Identity) {
 	alive := func(string) error { return c.SetReadDeadline(time.Now().Add(45 * time.Second)) }
 	alive("")
 	c.SetPongHandler(alive)
@@ -91,8 +88,8 @@ func stream(c *websocket.Conn, r *room.Room, seat int) {
 		c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		return c.WriteJSON(data)
 	}
-	view, changed := r.View(seat)
-	if write(view) != nil {
+	view, changed := r.Private(who)
+	if write(view) != nil || view.Phase == room.Ended {
 		return
 	}
 	for {
@@ -105,12 +102,12 @@ func stream(c *websocket.Conn, r *room.Room, seat int) {
 			if !ok {
 				return
 			}
-			if write(r.Apply(seat, cmd)) != nil {
+			if write(r.Perform(who, cmd)) != nil {
 				return
 			}
 		case <-changed:
-			view, changed = r.View(seat)
-			if write(view) != nil {
+			view, changed = r.Private(who)
+			if write(view) != nil || view.Phase == room.Ended {
 				return
 			}
 		}

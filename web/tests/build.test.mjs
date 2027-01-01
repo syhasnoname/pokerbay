@@ -18,7 +18,7 @@ test("Vite emits a responsive page with local, versioned assets", async () => {
   assert.match(html, /href="\/BevelBay-LICENSE.txt"/)
   const types = new Set()
   for (const [, ref] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
-    if (ref.startsWith("data:") || ref === "/BevelBay-LICENSE.txt") continue
+    if (ref === "/#join=public" || ref === "/#admin" || ref.startsWith("data:") || ref === "/BevelBay-LICENSE.txt") continue
     assert.match(ref, /^\/assets\/[\w-]+-[\w-]+\.\w+$/)
     const asset = await readFile("web/dist" + ref, "utf8")
     assert.ok(asset.length > 0, ref)

@@ -10,6 +10,7 @@ function randomID() {
 interface JoinReply {
   Error?: string
   Occupied?: boolean[]
+ Name:string; Small:number;Big:number;Initial:number;Min:number;Max:number;Access:string
 }
 
 export function enter(invite: string) {
@@ -26,7 +27,7 @@ export function enter(invite: string) {
     <div id="info">正在检查邀请…</div>
     <label>昵称 <input required name="name" autocomplete="nickname" maxlength="12" placeholder="牌桌上的名字"></label>
     <fieldset><legend>选择头像</legend><div id="avatars"></div></fieldset>
-    <label>座位 <select name="seat"><option value="0">快速入座</option></select></label>
+    <label id="secret" hidden>密码 <input name="password" type="password" autocomplete="off"></label><label>座位 <select name="seat"><option value="0">快速入座</option></select></label>
     <div id="notice" role="alert"></div>
     <button type="submit" class="rui-btn" disabled>带入 1,000 · 加入房间</button>`
   main.replaceChildren(heading, banner, form)
@@ -59,12 +60,14 @@ export function enter(invite: string) {
 
   async function refresh() {
     try {
-      const { Occupied, Error } = await request({})
+      const { Occupied, Error,Name,Small,Big,Initial,Access } = await request({})
       if (!Occupied) {
         info.textContent = Error ?? "邀请不可用"
         return
       }
-      info.textContent = `无限注德州扑克　盲注 5 / 10　${Occupied.filter(Boolean).length} / 6 人`
+      info.textContent = `${Name}　盲注 ${Small} / ${Big}　${Occupied.filter(Boolean).length} / ${Occupied.length} 人`
+      document.getElementById("secret")!.hidden=Access!=="password"
+      submit.textContent=Access==="approval"?"申请加入房间":Occupied.every(Boolean)?"加入候补":"带入 "+Initial.toLocaleString("en-US")+" · 加入房间"
       select.length = 1
       Occupied.forEach((taken, i) => {
         const option = new Option(`${i + 1} 号座${taken ? " · 已入座" : ""}`, String(i + 1))
@@ -87,6 +90,7 @@ export function enter(invite: string) {
       localStorage.setItem(key, token)
       const result = await request({
         Token: token,
+ Password:String(data.get("password")),
         Name: String(data.get("name")).trim(),
         Avatar: Number(data.get("avatar")),
         Seat: Number(data.get("seat")),
@@ -152,7 +156,8 @@ export function enter(invite: string) {
         if (ui) location.reload()
         else void refresh()
       } else {
-        view = message as View
+        if(message.Phase==="ended"){socket.onclose=null;socket.close();localStorage.removeItem(key);localStorage.removeItem(pendingKey);main.id="entry";main.textContent="场次已结束，请使用新的邀请链接。";return}
+ view = message as View
         ui ??= table(send)
         if (!online && pending) socket.send(pending)
         online = true

@@ -20,13 +20,24 @@ const (
 )
 
 type member struct {
-	Name, Key     string
-	Avatar, Stack int
-	Ready         bool
-	ReadyVersion  int
+	Status, Next, Pre                                              string
+	Paid, Rebuys, Hands, Timeouts, Offer, Request, Auto, PreAmount int
+	Until, Bank                                                    int64
+	Online, Away                                                   bool
+	Name, Key                                                      string
+	Avatar, Stack                                                  int
+	Ready                                                          bool
+	ReadyVersion                                                   int
 }
 
 type state struct {
+	Dealt                 [engine.Seats]string
+	Session               string
+	Guests                []member
+	Locked, Last          bool
+	Password              []byte
+	Pause, Saved, Offline int64
+
 	Rules           config.Values
 	Invite, Phase   string
 	Version, Number int
@@ -43,11 +54,11 @@ type state struct {
 func (s *state) eligible() int {
 	n := 0
 	for _, m := range s.Seats {
-		if m.Stack > 0 {
+		if m.Stack > 0 && !m.Away {
 			if !m.Ready && s.Number == 0 {
 				return 0
 			}
-			if m.Ready {
+			if m.Ready && !m.Away {
 				n++
 			}
 		}
@@ -76,7 +87,7 @@ func (s *state) deal(now time.Time) error {
 	}
 	var stacks [engine.Seats]int
 	for i, m := range s.Seats {
-		if m.Ready {
+		if m.Ready && !m.Away {
 			stacks[i] = m.Stack
 		}
 	}
@@ -100,6 +111,9 @@ func (s *state) deal(now time.Time) error {
 		deck[i], deck[n.Int64()] = deck[n.Int64()], deck[i]
 	}
 	s.Hand = h
+	for i, m := range s.Seats {
+		s.Dealt[i] = m.Key
+	}
 	s.Number++
 	s.Phase = Playing
 	s.ShowAll = false
@@ -144,8 +158,7 @@ func (s *state) progress(now time.Time) error {
 		h.NextStreet()
 	}
 	if h.Actor >= 0 {
-		s.Due = now.Add(time.Duration(s.Rules.Seconds) * time.Second).UnixMilli()
-		return nil
+		return s.turn(now)
 	}
 	return s.settle(now)
 }
@@ -179,6 +192,7 @@ func (s *state) settle(now time.Time) error {
 	}
 	s.Payout = payout
 	s.Phase = Result
+	s.afterHand(now)
 	s.Due = now.Add(pause).UnixMilli()
 	return nil
 }
@@ -186,6 +200,10 @@ func (s *state) settle(now time.Time) error {
 func (s *state) tick(now time.Time) error {
 	switch s.Phase {
 	case Countdown, Result:
+		if s.Last {
+			s.finish()
+			return nil
+		}
 		return s.deal(now)
 	case Playing:
 		if s.Hand.Actor < 0 {
@@ -193,6 +211,14 @@ func (s *state) tick(now time.Time) error {
 				return s.settle(now)
 			}
 		} else {
+			m := &s.Seats[s.Hand.Actor]
+			if s.Rules.Timer {
+				m.Bank = 0
+			}
+			m.Timeouts++
+			if m.Timeouts >= s.Rules.Timeouts && m.Next != "leave" {
+				m.Next = "away"
+			}
 			action := "check"
 			if s.Hand.Legal().Call > 0 {
 				action = "fold"
@@ -210,12 +236,15 @@ func (s *state) balanced() bool {
 	sum := 0
 	for i, m := range s.Seats {
 		if m.Name != "" {
-			sum -= s.Rules.Initial
+			sum -= m.Paid
 		}
 		sum += m.Stack
 		if s.Phase == Playing {
 			sum += s.Hand.Players[i].Total
 		}
+	}
+	for _, g := range s.Guests {
+		sum += g.Stack - g.Paid
 	}
 	return sum == 0
 }

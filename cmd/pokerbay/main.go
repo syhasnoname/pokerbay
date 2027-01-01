@@ -8,11 +8,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"pokerbay/internal/config"
 	"pokerbay/internal/room"
 	"pokerbay/internal/transport"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -48,6 +50,10 @@ func serve(opts *config.Options) error {
 	}
 	mux := http.NewServeMux()
 	transport.Register(mux, game)
+	_, entry, err := transport.Management(mux, game, opts)
+	if err != nil {
+		return err
+	}
 	mux.Handle("/", handler(opts.Name))
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second}
 	bound := listener.Addr().(*net.TCPAddr)
@@ -58,11 +64,27 @@ func serve(opts *config.Options) error {
 	fmt.Printf("%s 房间入口 http://%s/\n", opts.Name, addr)
 	invite := func(host string) { fmt.Printf("邀请链接 http://%s/#join=%s\n", host, game.Invite()) }
 	invite(addr)
+	adminURL := "http://" + addr + "/#admin=" + entry
+	fmt.Println("一次性管理入口", adminURL)
+	if opts.OpenBrowser || (runtime.GOOS == "windows" && len(os.Args) == 1) {
+		command := exec.Command("xdg-open", adminURL)
+		if runtime.GOOS == "windows" {
+			command = exec.Command("rundll32", "url.dll,FileProtocolHandler", adminURL)
+		}
+		if runtime.GOOS == "darwin" {
+			command = exec.Command("open", adminURL)
+		}
+		if e := command.Start(); e == nil {
+			go command.Wait()
+		}
+	}
 	if bound.IP.IsUnspecified() {
 		addresses, _ := net.InterfaceAddrs()
 		for _, a := range addresses {
 			if network, ok := a.(*net.IPNet); ok && network.IP.To4() != nil && network.IP.IsPrivate() {
-				invite(net.JoinHostPort(network.IP.String(), strconv.Itoa(bound.Port)))
+				lan := net.JoinHostPort(network.IP.String(), strconv.Itoa(bound.Port))
+				invite(lan)
+				fmt.Println("局域网管理入口", "http://"+lan+"/#admin="+entry)
 			}
 		}
 	}
