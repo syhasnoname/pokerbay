@@ -154,10 +154,10 @@ func BeforeUpgrade(path string, save func(Image) error) error {
 	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 2 {
+	if version > 3 {
 		return errors.New("数据库版本高于当前程序")
 	}
-	if version == 2 {
+	if version == 3 {
 		return nil
 	}
 	b, err := (&DB{db: db}).Image()

@@ -34,5 +34,5 @@
 
 ## M4 发行验收
 
-20. [ ] 构建六平台单文件和双架构镜像，在真实数据卷验证安装、升级与回退 #package ~large [[plans/03-architecture/overview]]
+20. [x] 构建六平台单文件和双架构镜像，在真实数据卷验证安装、升级与回退 #package ~large [[plans/03-architecture/overview]]
 21. [ ] 运行故障注入、72 小时稳定性和七项指标测试，逐项归档 A01 至 A31 的结果 #e2e ~large [[plans/03-architecture/overview]]

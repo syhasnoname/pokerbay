@@ -31,7 +31,7 @@ func Open(path string) (*DB, error) {
  CREATE TABLE IF NOT EXISTS events(version INTEGER PRIMARY KEY, detail BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS ledger(version INTEGER, seat INTEGER, delta INTEGER NOT NULL, PRIMARY KEY(version,seat));
  CREATE TABLE IF NOT EXISTS timer(id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER, due INTEGER);
- CREATE TABLE IF NOT EXISTS receipts(player TEXT, op TEXT, request BLOB NOT NULL, version INTEGER, PRIMARY KEY(player,op)); PRAGMA user_version=2;`)
+ CREATE TABLE IF NOT EXISTS receipts(player TEXT, op TEXT, request BLOB NOT NULL, version INTEGER, PRIMARY KEY(player,op)); PRAGMA user_version=3;`)
 	if err != nil {
 		db.Close()
 		return nil, err
