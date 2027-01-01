@@ -55,6 +55,7 @@ func (r *Room) view(seat int, who Identity) (v View, changed <-chan struct{}) {
 		v.Max = s.Rules.Max
 		v.SB = s.Rules.Small
 		v.BB = s.Rules.Big
+		v.Hosted = s.Rules.Management == "manual" && len(r.managers) == 0
 		v.Paused = s.Pause > 0
 		v.Last = s.Last
 		v.Fault = r.fault

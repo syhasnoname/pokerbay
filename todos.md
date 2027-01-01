@@ -21,7 +21,7 @@
 10. [x] 完成 TOML 和命令行覆盖、数据目录独占、临时与持久化生命周期 #package ~medium [[plans/03-architecture/overview]]
 11. [x] 完成管理入口、房主权限、访问策略、邀请失效与审批界面 #access ~large [[plans/03-architecture/overview]]
 12. [x] 实现候补、补充、暂离、预操作、超时及时间银行 #room ~large [[plans/03-architecture/overview]]
-13. [ ] 实现进程托管、原库重启缓冲、最后一手标记和五类存储故障提示 #store ~large [[plans/03-architecture/overview]]
+13. [x] 实现进程托管、原库重启缓冲、最后一手标记和五类存储故障提示 #store ~large [[plans/03-architecture/overview]]
 14. [ ] 实现加密备份、独立轮换、恢复密钥分级导出及管理界面 #store ~large [[plans/03-architecture/overview]]
 15. [ ] 实现旧备份隔离还原、中断场次封存、退款及旧授权失效 #store ~large [[plans/03-architecture/overview]]
 

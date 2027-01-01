@@ -5,11 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"os"
 
 	_ "modernc.org/sqlite"
 )
 
-type DB struct{ db *sql.DB }
+type DB struct {
+	db   *sql.DB
+	file os.FileInfo
+	path string
+}
 
 func Open(path string) (*DB, error) {
 	db, err := sql.Open("sqlite", path)
@@ -21,6 +26,7 @@ func Open(path string) (*DB, error) {
  PRAGMA journal_mode=WAL;
  PRAGMA synchronous=FULL;
  PRAGMA busy_timeout=3000;
+ CREATE TABLE IF NOT EXISTS heartbeat(id INTEGER PRIMARY KEY,at INTEGER);
  CREATE TABLE IF NOT EXISTS snapshot(id INTEGER PRIMARY KEY CHECK(id=1), state BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS events(version INTEGER PRIMARY KEY, detail BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS ledger(version INTEGER, seat INTEGER, delta INTEGER NOT NULL, PRIMARY KEY(version,seat));
@@ -30,7 +36,15 @@ func Open(path string) (*DB, error) {
 		db.Close()
 		return nil, err
 	}
-	return &DB{db}, nil
+	d := &DB{db: db, path: path}
+	if path != ":memory:" {
+		d.file, err = os.Stat(path)
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	return d, nil
 }
 func (d *DB) Close() error { return d.db.Close() }
 func (d *DB) Load(dst any) (bool, error) {
@@ -75,6 +89,9 @@ type Change struct {
 }
 
 func (d *DB) Save(c Change) error {
+	if err := d.present(); err != nil {
+		return err
+	}
 	snapshot, err := json.Marshal(c.Snapshot)
 	if err != nil {
 		return err

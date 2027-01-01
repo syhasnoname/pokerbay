@@ -33,6 +33,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if opts.Supervise && os.Getenv("POKERBAY_WORKER") == "" {
+		opts.Close()
+		if err := supervise(exe, os.Args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	defer opts.Close()
 	if err := serve(opts); err != nil {
 		log.Fatal(err)

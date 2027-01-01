@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
 
 	"time"
 
@@ -18,6 +17,11 @@ import (
 )
 
 type Room struct {
+	managers                            map[string]time.Time
+	frozenAt                            int64
+	synced                              map[string]bool
+	pending                             *store.Change
+	retry                               bool
 	quit                                chan struct{}
 	db                                  *store.DB
 	s                                   state
@@ -44,7 +48,7 @@ func OpenWith(path string, rules config.Values) (*Room, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Room{quit: make(chan struct{}), online: map[string]int{}, db: db, jobs: make(chan func(), 64), changed: make(chan struct{}), stopped: make(chan struct{})}
+	r := &Room{managers: map[string]time.Time{}, quit: make(chan struct{}), online: map[string]int{}, db: db, jobs: make(chan func(), 64), changed: make(chan struct{}), stopped: make(chan struct{})}
 	ok, err := db.Load(&r.s)
 	if err != nil {
 		db.Close()
@@ -69,6 +73,17 @@ func OpenWith(path string, rules config.Values) (*Room, error) {
 			}
 		}
 	}
+	if err := r.s.check(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	r.frozenAt = max(r.s.Saved, db.Last())
+	if r.frozenAt == 0 {
+		r.frozenAt = time.Now().UnixMilli()
+	}
+	if ok {
+		r.buffer(time.Now())
+	}
 	go r.run()
 	return r, nil
 }
@@ -92,9 +107,7 @@ func (r *Room) run() {
 			}
 			job()
 		case now := <-clock.C:
-			if r.s.Phase != Ended {
-				r.advance(now)
-			}
+			r.clock(now)
 		}
 	}
 }
@@ -112,9 +125,14 @@ func (r *Room) sync(job func()) {
 }
 
 func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
+	if r.fault != "" {
+		return ErrStorage
+	}
 	if !next.balanced() {
+		r.freeze(store.ErrLedger)
 		return errors.New("筹码核对失败")
 	}
+	next.Saved = time.Now().UnixMilli()
 	next.Version++
 	delta := map[int]int{}
 	for i, p := range next.Seats {
@@ -122,16 +140,13 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 			delta[i] = diff
 		}
 	}
-	err := r.db.Save(store.Change{Version: next.Version, Due: next.Due, Snapshot: next, Event: event, Delta: delta, Receipt: receipt})
-	if err != nil {
-		log.Print("commit: ", err)
-		// A commit may have succeeded despite the error. Reload before any retry.
-		var saved state
-		if ok, e := r.db.Load(&saved); e == nil && ok && saved.Version > r.s.Version {
-			r.publish(saved)
-		}
+	change := store.Change{Version: next.Version, Due: next.Due, Snapshot: next, Event: event, Delta: delta, Receipt: receipt}
+	if err := r.db.Save(change); err != nil {
+		r.pending = &change
+		r.freeze(err)
 		return ErrStorage
 	}
+	r.frozenAt = next.Saved
 	r.publish(next)
 	return nil
 }

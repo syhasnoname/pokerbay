@@ -92,6 +92,7 @@ func stream(c *websocket.Conn, r *room.Room, who room.Identity) {
 	if write(view) != nil || view.Phase == room.Ended {
 		return
 	}
+	r.Synced(who)
 	for {
 		select {
 		case <-ping.C:

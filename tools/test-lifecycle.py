@@ -34,3 +34,27 @@ with tempfile.TemporaryDirectory() as root:
         stop(proc)
         assert (again == first) == (mode == 'persistent')
     assert not list(Path(root).glob("temporary.db*"))
+
+# On Linux, terminate only the worker and observe the supervisor's replacement.
+if Path("/proc/self").exists():
+    with tempfile.TemporaryDirectory() as root:
+        import os
+        import signal
+        import select
+        proc = subprocess.Popen(['bin/pokerbay','--host','127.0.0.1','--port','0','--supervise','--data-dir',root],
+                                stdout=subprocess.PIPE,text=True)
+        try:
+            def invitation():
+                assert select.select([proc.stdout],[],[],8)[0]
+                assert '房间入口' in proc.stdout.readline()
+                invite = proc.stdout.readline().split('#join=')[1].strip()
+                proc.stdout.readline()
+                return invite
+            before = invitation()
+            time.sleep(.1)
+            child = int(Path(f"/proc/{proc.pid}/task/{proc.pid}/children").read_text().strip() or
+                        next(p.read_text() for p in Path(f"/proc/{proc.pid}/task").glob("*/children") if p.read_text().strip()))
+            os.kill(child,signal.SIGKILL)
+            assert invitation() == before
+        finally:
+            stop(proc)

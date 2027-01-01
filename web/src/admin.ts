@@ -83,6 +83,7 @@ export function admin(entry:string) {
  tabs.append(btn("退出",()=>void run("logout")))
  text("summary", [r.Name,state.Admin?"服务器管理员":"房主",names[r.Phase],"第 "+r.Number+" 手",r.Small+" / "+r.Big,r.Paused?"已暂停":"",r.Last?"最后一手":"",r.Hosted?"托管中":"",r.RecoverUntil?"重连缓冲中":"",r.Fault?new Date(r.FaultAt).toLocaleString()+" "+r.Fault:""].filter(Boolean).join("　"))
  const commands=$("commands");commands.replaceChildren()
+ if(state.Admin&&r.Fault)commands.append(btn("复核存储",()=>void run("recheck")))
  if(r.Phase==="ended")commands.append(btn("创建新场次",()=>void run("new")))
  else commands.append(btn(r.Locked?"解锁":"锁房",()=>void run("lock")),btn(r.Paused?"继续":"暂停",()=>void run(r.Paused?"resume":"pause")),btn(r.Spectate?"关闭观战":"允许观战",()=>void run("spectate")),btn("结束场次",()=>{if(confirm("确认结束本场？进行中的手牌会先结算。"))void run("end")}))
  const people=$("people");people.replaceChildren()

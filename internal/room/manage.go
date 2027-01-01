@@ -13,6 +13,7 @@ type Person struct {
 	Online, Away               bool
 }
 type Info struct {
+	Hosted                                         bool
 	Name, Invite, Access, Phase, Fault, Management string
 	Small, Big, Initial, Min, Max, Number, Version int
 	Locked, Paused, Last, Spectate                 bool
@@ -24,7 +25,7 @@ type Info struct {
 func (r *Room) Info() (v Info) {
 	r.sync(func() {
 		s := &r.s
-		v = Info{Name: s.Rules.Name, Access: s.Rules.Access, Invite: s.Invite, Management: s.Rules.Management, Phase: s.Phase, Small: s.Rules.Small, Big: s.Rules.Big, Initial: s.Rules.Initial, Min: s.Rules.Min, Max: s.Rules.Max, Number: s.Number, Version: s.Version, Locked: s.Locked, Paused: s.Pause > 0, Last: s.Last, Spectate: s.Rules.Spectate, Fault: r.fault, FaultAt: r.faultAt, RecoverUntil: r.recoverUntil}
+		v = Info{Hosted: s.Rules.Management == "manual" && len(r.managers) == 0, Name: s.Rules.Name, Access: s.Rules.Access, Invite: s.Invite, Management: s.Rules.Management, Phase: s.Phase, Small: s.Rules.Small, Big: s.Rules.Big, Initial: s.Rules.Initial, Min: s.Rules.Min, Max: s.Rules.Max, Number: s.Number, Version: s.Version, Locked: s.Locked, Paused: s.Pause > 0, Last: s.Last, Spectate: s.Rules.Spectate, Fault: r.fault, FaultAt: r.faultAt, RecoverUntil: r.recoverUntil}
 		add := func(m member, i int) {
 			if m.Key != "" {
 				v.Players = append(v.Players, Person{m.Name, m.Status, i, m.Stack, m.Paid, m.Request, m.Online, m.Away})
@@ -188,4 +189,14 @@ func (m *member) credit(amount int) {
 	if m.Online {
 		m.Until = 0
 	}
+}
+
+func (r *Room) Manager(id string, online bool) {
+	r.sync(func() {
+		if online {
+			r.managers[id] = time.Now().Add(12 * time.Second)
+		} else {
+			delete(r.managers, id)
+		}
+	})
 }

@@ -140,7 +140,7 @@ func (a *Admin) perform(w http.ResponseWriter, r *http.Request, q request) (map[
 	if !ok || time.Now().After(who.Expires) {
 		return nil, errors.New("请重新登录")
 	}
-	a.last = time.Now()
+	a.game.Manager(id, q.Action != "logout")
 	result := map[string]any{"Admin": who.Admin}
 	switch q.Action {
 	case "status":
@@ -167,6 +167,10 @@ func (a *Admin) perform(w http.ResponseWriter, r *http.Request, q request) (map[
 			return nil, errors.New("需要服务器管理员权限")
 		}
 		switch q.Action {
+		case "recheck":
+			if e := a.game.Recheck(); e != nil {
+				return nil, e
+			}
 		case "owner":
 			a.owner = rand.Text()
 			result["Owner"] = a.owner
