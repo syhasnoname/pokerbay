@@ -31,7 +31,15 @@ class TestAdapter(unittest.TestCase):
             self.assertEqual(ready(), ['4'])
             run('done', '4')
             self.assertEqual(ready(), ['5'])
+            env['POKERBAY_MILESTONE'] = 'M2'
+            self.assertEqual(ready(), [])
+            env['POKERBAY_MILESTONE'] = 'M1'
             for i in range(5, 10):
+                run('done', str(i))
+            self.assertEqual(ready(), [])
+            env['POKERBAY_MILESTONE'] = 'M2'
+            for i in range(10, 16):
+                self.assertEqual(ready(), [str(i)])
                 run('done', str(i))
             self.assertEqual(ready(), [])
 
