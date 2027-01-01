@@ -104,13 +104,15 @@ function actions(v: View, area: HTMLElement, send: Send) {
   }
   if (v.Phase === "result") {
     if (mine.In && mine.Shown !== 3) {
+      const reveal = div("actions")
       for (const [mask, label] of [
         [1, L("亮左", "Left")],
         [2, L("亮右", "Right")],
         [3, L("全亮", "Both")],
       ] as const) {
-        if ((mine.Shown & mask) !== mask) area.append(button(label, () => send("show", mask)))
+        if ((mine.Shown & mask) !== mask) reveal.append(button(label, () => send("show", mask)))
       }
+      area.append(reveal)
     }
     const winners = v.Seats.filter((p) => p.Won)
     area.append(div("winners", winners.map((p) => p.Name + " +" + p.Won + " " + ranks()[p.Rank]).join("　")))
@@ -499,6 +501,7 @@ export function table(send: Send, records?: (node: HTMLElement, tab: number) => 
         box.classList.toggle("active", seat === v.Actor || p.Won > 0)
         const label = div("label")
         const chip = div("stack", String(p.Stack))
+        if (p.Stack >= 10000) chip.classList.add("large")
         chip.prepend(Object.assign(document.createElement("span"), { className: "coin" }))
         label.append(div("", p.Name), chip)
         box.append(portrait(p.Avatar), label)

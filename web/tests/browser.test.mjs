@@ -357,3 +357,76 @@ test("single-card reveal, replay and offline evidence", { timeout: 30000 }, asyn
   assert.match(results[5], /无法验证/)
   assert.deepEqual(network, [])
 })
+
+test("ten seats retain orientation and typed amount while rotating", { timeout: 35000 }, async (t) => {
+  const url = await startServer(t, true, ["--seats", "10"])
+  const browser = await chromium.launch({ executablePath: process.env.CHROME })
+  t.after(() => browser.close())
+  const phone = await browser.newPage({
+    locale: "zh-CN",
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  })
+  phone.setDefaultTimeout(8500)
+  await phone.goto(url.href)
+  await phone.locator("[name=name]").fill("水手")
+  await phone.locator("[name=seat]").selectOption("4")
+  await phone.getByRole("button", { name: /加入房间/ }).tap()
+  await phone.locator("#seat0").waitFor()
+  await phone.evaluate(async () => {
+    const Invite = location.hash.split("=")[1]
+    window.testSeats = []
+    for (let i = 1; i <= 10; i++) {
+      if (i === 4) continue
+      const Token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "")
+      const info = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ Token, Invite, Seat: i, Name: "P" + i }),
+      })
+      if (!(await info.json()).OK) throw Error("Join failed")
+      await new Promise((resolve, reject) => {
+        const ws = new WebSocket("ws://" + location.host + "/ws")
+        window.testSeats.push(ws)
+        ws.onopen = () => ws.send(JSON.stringify({ Invite, Token }))
+        let sent = false
+        ws.onmessage = ({ data }) => {
+          const v = JSON.parse(data)
+          if (v.Error) reject(Error(v.Error))
+          if (v.ID) resolve()
+          if (v.Seats && !sent) {
+            sent = true
+            ws.send(JSON.stringify({ ID: "ready", Version: v.Version, Hand: v.Hand, Action: "ready" }))
+          }
+        }
+      })
+    }
+  })
+  await phone.getByRole("button", { name: "准备", exact: true }).tap()
+  await phone.locator("#call").waitFor()
+  await phone.getByLabel("本轮总额").fill("75")
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+    [1280, 800],
+  ]) {
+    await phone.setViewportSize({ width, height })
+    await phone.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    assert.equal(await phone.locator("#raise").innerText(), "加注到 75")
+    const ids = await phone.locator(".seat").evaluateAll((nodes) => nodes.map((n) => n.dataset.seat))
+    assert.deepEqual(ids, ["4", "5", "6", "7", "8", "9", "10", "1", "2", "3"])
+    assert.equal(await phone.locator(".pair .card").count(), 20)
+    assert.ok(
+      await phone
+        .locator(".stack")
+        .evaluateAll((nodes) => nodes.every((n) => n.scrollWidth <= n.clientWidth)),
+      "clipped stack at " + width,
+    )
+    assert.equal(await phone.locator(".pair [aria-label=背面]").count(), 18)
+    await phone.screenshot({ path: "test-results/ten-" + width + ".png" })
+  }
+})
