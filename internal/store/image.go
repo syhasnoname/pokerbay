@@ -38,54 +38,139 @@ func readRows(tx *sql.Tx, query string, read func(*sql.Rows) error) error {
 	}
 	return rows.Err()
 }
-func (d *DB) Image() (out Image, err error) {
-	tx, err := d.db.Begin()
-	if err != nil {
-		return
+
+// Snapshot pins one committed version before asynchronous compression begins.
+// File-backed rooms use a WAL reader so the single writer can keep playing.
+type Snapshot struct {
+	tx      *sql.Tx
+	reader  *sql.DB
+	state   json.RawMessage
+	due     int64
+	version int
+}
+
+func (s *Snapshot) Version() int { return s.version }
+func (s *Snapshot) Close() {
+	if s.tx != nil {
+		s.tx.Rollback()
 	}
-	defer tx.Rollback()
-	var raw []byte
-	var version int
-	err = tx.QueryRow("SELECT state,version,due FROM snapshot,timer WHERE snapshot.id=1 AND timer.id=1").Scan(&raw, &version, &out.Due)
-	if err != nil {
-		return
+	if s.reader != nil {
+		s.reader.Close()
 	}
-	out.State = raw
-	err = readRows(tx, "SELECT version,detail FROM events ORDER BY version", func(rows *sql.Rows) error {
+}
+
+func (d *DB) Snapshot() (*Snapshot, error) {
+	db := d.db
+	s := &Snapshot{}
+	if d.file != nil {
+		if err := d.present(); err != nil {
+			return nil, err
+		}
+		ro, err := readOnly(d.path)
+		if err != nil {
+			return nil, err
+		}
+		s.reader = ro
+		db = ro
+	}
+	var err error
+	s.tx, err = db.Begin()
+	if err == nil {
+		var raw []byte
+		err = s.tx.QueryRow("SELECT state,version,due FROM snapshot,timer WHERE snapshot.id=1 AND timer.id=1").Scan(&raw, &s.version, &s.due)
+		s.state = raw
+	}
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Each batch is complete before the next rows are read. Only the first
+// carries state and the timer. Event versions must be dense and ordered.
+func (s *Snapshot) Walk(emit func(Image) error) error {
+	part := Image{State: s.state, Due: s.due}
+	flush := func() error {
+		err := emit(part)
+		part = Image{}
+		return err
+	}
+	const batch = 64
+	count := 0
+	err := readRows(s.tx, "SELECT version,detail FROM events ORDER BY version", func(rows *sql.Rows) error {
 		var n int
 		var b []byte
 		if e := rows.Scan(&n, &b); e != nil {
 			return e
 		}
-		if n != len(out.Events)+1 {
+		count++
+		if n != count {
 			return ErrLedger
 		}
-		out.Events = append(out.Events, b)
+		part.Events = append(part.Events, b)
+		if len(part.Events) == batch {
+			return flush()
+		}
 		return nil
 	})
 	if err != nil {
-		return
+		return err
 	}
-	if version != len(out.Events) {
-		return out, ErrLedger
+	if s.version != count {
+		return ErrLedger
 	}
-	err = readRows(tx, "SELECT version,seat,delta FROM ledger", func(rows *sql.Rows) error {
+	err = readRows(s.tx, "SELECT version,seat,delta FROM ledger", func(rows *sql.Rows) error {
 		var x Entry
 		if e := rows.Scan(&x.Version, &x.Seat, &x.Delta); e != nil {
 			return e
 		}
-		out.Ledger = append(out.Ledger, x)
+		part.Ledger = append(part.Ledger, x)
+		if len(part.Ledger) == batch {
+			return flush()
+		}
 		return nil
 	})
 	if err != nil {
-		return
+		return err
 	}
-	err = readRows(tx, "SELECT player,op,request,version FROM receipts", func(rows *sql.Rows) error {
+	err = readRows(s.tx, "SELECT player,op,request,version FROM receipts", func(rows *sql.Rows) error {
 		var p Proof
 		if e := rows.Scan(&p.Player, &p.Op, &p.Request, &p.Version); e != nil {
 			return e
 		}
-		out.Receipts = append(out.Receipts, p)
+		part.Receipts = append(part.Receipts, p)
+		if len(part.Receipts) == batch {
+			return flush()
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if part.State != nil || len(part.Events)+len(part.Ledger)+len(part.Receipts) > 0 {
+		return flush()
+	}
+	return nil
+}
+
+func (b *Image) Append(part Image) {
+	if b.State == nil {
+		b.State, b.Due = part.State, part.Due
+	}
+	b.Events = append(b.Events, part.Events...)
+	b.Ledger = append(b.Ledger, part.Ledger...)
+	b.Receipts = append(b.Receipts, part.Receipts...)
+}
+
+func (d *DB) Image() (out Image, err error) {
+	s, err := d.Snapshot()
+	if err != nil {
+		return out, err
+	}
+	defer s.Close()
+	err = s.Walk(func(part Image) error {
+		out.Append(part)
 		return nil
 	})
 	return
@@ -136,16 +221,7 @@ func BeforeUpgrade(path string, save func(Image) error) error {
 	} else if err != nil {
 		return err
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	name := filepath.ToSlash(abs)
-	if name[0] != '/' {
-		name = "/" + name
-	}
-	u := url.URL{Scheme: "file", Path: name, RawQuery: "mode=ro"}
-	db, err := sql.Open("sqlite", u.String())
+	db, err := readOnly(path)
 	if err != nil {
 		return err
 	}
@@ -165,4 +241,17 @@ func BeforeUpgrade(path string, save func(Image) error) error {
 		return err
 	}
 	return save(b)
+}
+
+func readOnly(path string) (*sql.DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	name := filepath.ToSlash(abs)
+	if name[0] != '/' {
+		name = "/" + name
+	}
+	u := url.URL{Scheme: "file", Path: name, RawQuery: "mode=ro"}
+	return sql.Open("sqlite", u.String())
 }

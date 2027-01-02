@@ -44,17 +44,25 @@ func (s *state) archive(reason string, refund [engine.Seats]int) archive {
 }
 func (r *Room) Record(token string) ([]Summary, error) {
 	var out []Summary
-	b, err := r.db.Image()
+	id := key(token)
+	snapshot, err := r.db.Snapshot()
 	if err != nil {
 		return nil, err
 	}
-	for _, e := range b.Events {
-		var a archive
-		if json.Unmarshal(e, &a) == nil {
-			if rec, ok := a.Records[key(token)]; ok {
-				out = append(out, rec)
+	defer snapshot.Close()
+	err = snapshot.Walk(func(b store.Image) error {
+		for _, e := range b.Events {
+			var a archive
+			if json.Unmarshal(e, &a) == nil {
+				if rec, ok := a.Records[id]; ok {
+					out = append(out, rec)
+				}
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if len(out) == 0 {
 		return nil, ErrSession
@@ -62,8 +70,9 @@ func (r *Room) Record(token string) ([]Summary, error) {
 	return out, nil
 }
 
-func (r *Room) Capture() (store.Image, error) { return r.db.Image() }
-func (r *Room) OnEnd(fn func(store.Image))    { r.sync(func() { r.onEnd = fn }) }
+func (r *Room) Capture() (store.Image, error)      { return r.db.Image() }
+func (r *Room) Snapshot() (*store.Snapshot, error) { return r.db.Snapshot() }
+func (r *Room) OnEnd(fn func(*store.Snapshot))     { r.sync(func() { r.onEnd = fn }) }
 
 // Verify an isolated copy before allowing the administrator to confirm cutover.
 func inspect(b store.Image) (state, Preview, error) {

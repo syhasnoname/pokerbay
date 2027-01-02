@@ -37,9 +37,9 @@ func (a *Admin) Backups(v *backup.Vault) func() {
 	}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	a.game.OnEnd(func(b store.Image) {
+	a.game.OnEnd(func(b *store.Snapshot) {
 		wg.Add(1)
-		go func() { defer wg.Done(); v.Save(backup.Session, b, time.Now()) }()
+		go func() { defer wg.Done(); v.SaveSnapshot(backup.Session, b, time.Now()) }()
 	})
 	scan := bufio.NewScanner(os.Stdin)
 	go func() {
@@ -57,8 +57,8 @@ func (a *Admin) Backups(v *backup.Vault) func() {
 	go func() {
 		defer wg.Done()
 		for {
-			if b, e := a.game.Capture(); e == nil {
-				v.Save(backup.Scheduled, b, time.Now())
+			if b, e := a.game.Snapshot(); e == nil {
+				v.SaveSnapshot(backup.Scheduled, b, time.Now())
 			}
 			a.mu.Lock()
 			delay := time.Duration(a.opts.Interval) * time.Minute
@@ -89,11 +89,11 @@ func (a *Admin) backupAction(w http.ResponseWriter, r *http.Request, id string, 
 		result["Files"] = list
 		result["Warning"] = v.Warning()
 	case "save":
-		b, e := a.game.Capture()
+		b, e := a.game.Snapshot()
 		if e != nil {
 			return nil, e
 		}
-		m, e := v.Save(backup.Manual, b, time.Now())
+		m, e := v.SaveSnapshot(backup.Manual, b, time.Now())
 		if e != nil {
 			return nil, e
 		}

@@ -18,7 +18,7 @@ import (
 )
 
 type Room struct {
-	onEnd                               func(store.Image)
+	onEnd                               func(*store.Snapshot)
 	managers                            map[string]time.Time
 	frozenAt                            int64
 	synced                              map[string]bool
@@ -175,7 +175,7 @@ func (r *Room) commit(next state, event any, receipt *store.Receipt) error {
 	r.frozenAt = next.Saved
 	r.publish(next)
 	if ended && r.onEnd != nil {
-		if image, e := r.db.Image(); e == nil {
+		if image, e := r.db.Snapshot(); e == nil {
 			r.onEnd(image)
 		}
 	}
