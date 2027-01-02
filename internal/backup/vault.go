@@ -2,6 +2,8 @@
 package backup
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -10,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,13 +38,14 @@ type Meta struct {
 	Valid                 bool
 }
 type Vault struct {
-	mu      sync.Mutex
-	key     []byte
-	id      string
-	policy  config.Values
-	path    string
-	last    int
-	warning string
+	mu       sync.Mutex
+	key      []byte
+	id       string
+	policy   config.Values
+	path     string
+	last     int
+	verified map[string]verifiedFile
+	warning  string
 }
 type envelope struct {
 	Format int
@@ -79,6 +83,7 @@ func (v *Vault) Configure(cfg config.Values) {
 	if v.path != cfg.Directory {
 		v.last = 0
 		v.path = cfg.Directory
+		v.verified = make(map[string]verifiedFile)
 	}
 	v.policy = cfg
 	if err := os.MkdirAll(v.path, 0700); err != nil {
@@ -115,7 +120,28 @@ func box(k []byte) (cipher.AEAD, error) {
 var invalid = errors.New("备份校验失败，文件损坏或密钥不匹配")
 var magic = []byte("PokerBay/2")
 
-func (v *Vault) decode(data []byte, secret string) (envelope, error) {
+// Version 2 contains one JSON image. Version 3 compresses a header and
+// consecutive batches inside the same authenticated encryption boundary.
+type header struct {
+	Format int
+	Meta   Meta
+}
+type verifiedFile struct {
+	digest [32]byte
+	meta   Meta
+}
+
+type decodeMode uint8
+
+const (
+	verifyFile decodeMode = iota
+	verifyDownload
+	readFile
+	readUpload
+)
+
+func (v *Vault) decode(data []byte, secret string, mode decodeMode) (envelope, error) {
+	metadataOnly := mode == verifyFile || mode == verifyDownload
 	k := v.key
 	if secret != "" {
 		var err error
@@ -128,17 +154,73 @@ func (v *Vault) decode(data []byte, secret string) (envelope, error) {
 	if err != nil {
 		return envelope{}, err
 	}
-	plain, err := a.Open(nil, nil, data, magic)
+	var dst []byte
+	// Preserve caller-owned uploads and ciphertext served for download.
+	if mode == verifyFile || mode == readFile {
+		dst = data[:0]
+	}
+	plain, err := a.Open(dst, nil, data, magic)
 	if err != nil {
 		return envelope{}, invalid
 	}
 	var e envelope
-	if json.Unmarshal(plain, &e) != nil || e.Format != 2 || e.Meta.Version != len(e.Image.Events) || e.Meta.Version == 0 {
+	if bytes.HasPrefix(plain, []byte{0x1f, 0x8b}) {
+		z, err := gzip.NewReader(bytes.NewReader(plain))
+		if err != nil {
+			return envelope{}, invalid
+		}
+		defer z.Close()
+		var src io.Reader = z
+		// Apply the admin request budget to expanded uploads as well. Local
+		// backups can grow past that budget as the room history grows.
+		limit := &io.LimitedReader{R: z, N: (128 << 20) + 1}
+		if mode == readUpload {
+			src = limit
+		}
+		dec := json.NewDecoder(src)
+		var h header
+		if dec.Decode(&h) != nil || h.Format != 3 || h.Meta.Version <= 0 {
+			return envelope{}, invalid
+		}
+		e.Format, e.Meta = h.Format, h.Meta
+		count := 0
+		for {
+			var part store.Image
+			err = dec.Decode(&part)
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return envelope{}, invalid
+			}
+			count += len(part.Events)
+			if !metadataOnly {
+				e.Image.Append(part)
+			}
+		}
+		if limit.N == 0 || count != e.Meta.Version {
+			return envelope{}, invalid
+		}
+	} else if metadataOnly {
+		var legacy struct {
+			header
+			Image struct{ Events []ignoredEvent }
+		}
+		if json.Unmarshal(plain, &legacy) != nil || legacy.Format != 2 || legacy.Meta.Version == 0 || legacy.Meta.Version != len(legacy.Image.Events) {
+			return envelope{}, invalid
+		}
+		e.Format, e.Meta = legacy.Format, legacy.Meta
+	} else if json.Unmarshal(plain, &e) != nil || e.Format != 2 || e.Meta.Version != len(e.Image.Events) || e.Meta.Version == 0 {
 		return envelope{}, invalid
 	}
 	e.Meta.Valid = true
 	return e, nil
 }
+
+type ignoredEvent struct{}
+
+func (*ignoredEvent) UnmarshalJSON([]byte) error { return nil }
+
 func (v *Vault) raw(id string) ([]byte, error) {
 	if filepath.Base(id) != id || !strings.HasSuffix(id, ".pbb") {
 		return nil, invalid
@@ -155,7 +237,7 @@ func (v *Vault) Download(id string) ([]byte, error) {
 	defer v.mu.Unlock()
 	b, err := v.raw(id)
 	if err == nil {
-		_, err = v.decode(b, "")
+		_, err = v.decode(b, "", verifyDownload)
 	}
 	if err != nil {
 		return nil, err
@@ -166,13 +248,15 @@ func (v *Vault) Read(id, secret string, upload []byte) (Meta, store.Image, error
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	var err error
+	mode := readUpload
 	if len(upload) == 0 {
+		mode = readFile
 		upload, err = v.raw(id)
 		if err != nil {
 			return Meta{}, store.Image{}, err
 		}
 	}
-	e, err := v.decode(upload, secret)
+	e, err := v.decode(upload, secret, mode)
 	return e.Meta, e.Image, err
 }
 func (v *Vault) list() ([]Meta, error) {
@@ -181,24 +265,72 @@ func (v *Vault) list() ([]Meta, error) {
 		return nil, err
 	}
 	out := []Meta{}
+	// Keep just authenticated metadata, never images or plaintext. Hash each
+	// file again even if its size and modification time have not changed.
+	next := make(map[string]verifiedFile)
 	for _, f := range entries {
-		if !strings.HasSuffix(f.Name(), ".pbb") || !f.Type().IsRegular() {
+		name := f.Name()
+		if !strings.HasSuffix(name, ".pbb") || !f.Type().IsRegular() {
 			continue
 		}
-		m := Meta{ID: f.Name()}
-		if data, err := v.raw(f.Name()); err == nil {
-			if e, err := v.decode(data, ""); err == nil && e.Meta.ID == f.Name() {
+		m := Meta{ID: name}
+		if old, ok := v.verified[name]; ok && v.unchanged(name, old.digest) {
+			next[name] = old
+			m = old.meta
+		} else if data, err := v.raw(name); err == nil {
+			digest := sha256.Sum256(data)
+			if e, err := v.decode(data, "", verifyFile); err == nil && e.Meta.ID == name {
 				m = e.Meta
+				next[name] = verifiedFile{digest, m}
 			}
 		}
 		out = append(out, m)
 	}
+	v.verified = next
 	slices.SortFunc(out, func(a, b Meta) int { return b.At.Compare(a.At) })
 	return out, nil
 }
 func (v *Vault) List() ([]Meta, error) { v.mu.Lock(); defer v.mu.Unlock(); return v.list() }
 
-func (v *Vault) Save(kind string, b store.Image, now time.Time) (meta Meta, err error) {
+func (v *Vault) unchanged(name string, digest [32]byte) bool {
+	f, err := os.Open(filepath.Join(v.path, name))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return err == nil && bytes.Equal(h.Sum(nil), digest[:])
+}
+
+// Save retains the legacy format for pre-upgrade images so the previous
+// release can read the rollback copy.
+func (v *Vault) Save(kind string, b store.Image, now time.Time) (Meta, error) {
+	return v.save(kind, len(b.Events), now, func(m Meta) ([]byte, error) { return json.Marshal(envelope{2, m, b}) })
+}
+
+// SaveSnapshot takes ownership of the pinned transaction on every path,
+// including an unchanged scheduled backup and failures before encoding.
+func (v *Vault) SaveSnapshot(kind string, s *store.Snapshot, now time.Time) (Meta, error) {
+	defer s.Close()
+	return v.save(kind, s.Version(), now, func(m Meta) ([]byte, error) {
+		var buf bytes.Buffer
+		z, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		enc := json.NewEncoder(z)
+		if err := enc.Encode(header{3, m}); err != nil {
+			return nil, err
+		}
+		if err := s.Walk(func(part store.Image) error { return enc.Encode(part) }); err != nil {
+			return nil, err
+		}
+		if err := z.Close(); err != nil {
+			return nil, err
+		}
+		return buf.Bytes(), nil
+	})
+}
+
+func (v *Vault) save(kind string, version int, now time.Time, encode func(Meta) ([]byte, error)) (meta Meta, err error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	defer func() {
@@ -214,7 +346,7 @@ func (v *Vault) Save(kind string, b store.Image, now time.Time) (meta Meta, err 
 	if _, err = os.Stat(v.path); err != nil {
 		return meta, err
 	}
-	if kind == Scheduled && v.policy.Skip && len(b.Events) == v.last {
+	if kind == Scheduled && v.policy.Skip && version == v.last {
 		// If the baseline was lost or tampered with, replace it on the next pass.
 		if copies, e := v.list(); e == nil {
 			for _, m := range copies {
@@ -224,8 +356,8 @@ func (v *Vault) Save(kind string, b store.Image, now time.Time) (meta Meta, err 
 			}
 		}
 	}
-	meta = Meta{ID: rand.Text() + ".pbb", Kind: kind, Room: v.policy.Name, KeyID: v.id, At: now.UTC(), Version: len(b.Events)}
-	plain, err := json.Marshal(envelope{2, meta, b})
+	meta = Meta{ID: rand.Text() + ".pbb", Kind: kind, Room: v.policy.Name, KeyID: v.id, At: now.UTC(), Version: version}
+	plain, err := encode(meta)
 	if err != nil {
 		return meta, err
 	}
@@ -241,10 +373,14 @@ func (v *Vault) Save(kind string, b store.Image, now time.Time) (meta Meta, err 
 	if err != nil {
 		return meta, err
 	}
-	if _, err = v.decode(saved, ""); err != nil {
+	if !bytes.Equal(saved, data) {
+		return meta, invalid
+	}
+	if _, err = v.decode(saved, "", verifyFile); err != nil {
 		return meta, err
 	}
 	meta.Valid = true
+	v.verified[meta.ID] = verifiedFile{sha256.Sum256(data), meta}
 	if kind == Scheduled {
 		v.last = meta.Version
 	}

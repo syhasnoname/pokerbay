@@ -1,6 +1,7 @@
 # Brain
 
 ## Codebase
+- [[codebase/backup-memory]]
 - [[codebase/index]]
 - [[codebase/noodle-backlog]]
 
