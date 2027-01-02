@@ -82,7 +82,7 @@ func serve(opts *config.Options) error {
 	if err != nil {
 		return err
 	}
-	if err := config.Write(marker, []byte("PokerBay room v2\n")); err != nil {
+	if err := config.Write(marker, []byte("PokerBay room v3\n")); err != nil {
 		game.Close()
 		return err
 	}
